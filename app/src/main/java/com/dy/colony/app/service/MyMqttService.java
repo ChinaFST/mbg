@@ -57,6 +57,10 @@ public class MyMqttService extends BaseService {
         scheduler_heat.schedule("* * * * *", new Runnable() {
             @Override
             public void run() {
+                // initMqtt() 未调时 mqttManager 为空，心跳不能 NPE 刷屏
+                if (mqttManager == null) {
+                    return;
+                }
                 mqttManager.publishMessage("coffee/client/" +  "/heart", System.currentTimeMillis() + "", false);
 
             }

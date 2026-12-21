@@ -8,11 +8,13 @@ import android.content.IntentFilter;
 import android.graphics.Bitmap;
 import android.hardware.usb.UsbDevice;
 import android.hardware.usb.UsbManager;
+import android.os.Build;
 import android.os.Binder;
 import android.os.Bundle;
 import android.os.IBinder;
 
 import androidx.annotation.Nullable;
+import androidx.core.content.ContextCompat;
 
 import com.apkfuns.logutils.LogUtils;
 import com.dy.colony.Constans;
@@ -168,7 +170,13 @@ public class UvcCameraService extends Service {
         intentFilter.addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED);
         intentFilter.addAction(UsbManager.ACTION_USB_DEVICE_DETACHED);
         intentFilter.addAction(mUsbPermission);
-        registerReceiver(reciverUSBStatus, intentFilter);
+        // targetSdk>=33 必须声明 EXPORTED / NOT_EXPORTED
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.registerReceiver(this, reciverUSBStatus, intentFilter,
+                    ContextCompat.RECEIVER_NOT_EXPORTED);
+        } else {
+            registerReceiver(reciverUSBStatus, intentFilter);
+        }
     }
 
     public void addStatusListener(CameraCallBack status) {

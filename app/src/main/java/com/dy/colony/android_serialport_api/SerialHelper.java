@@ -6,6 +6,7 @@ import com.apkfuns.logutils.LogUtils;
 import com.dy.colony.MyAppLocation;
 import com.dy.colony.app.service.SerialDataService;
 import com.dy.colony.app.utils.ByteUtils;
+import com.dy.colony.app.utils.HandleLightController;
 import com.jess.arms.utils.ArmsUtils;
 
 import java.io.File;
@@ -20,6 +21,7 @@ public abstract class SerialHelper {
     private OnFGGDDataReceiveListener onFGGDDataReceiveListener = null;
     private OnGSNCDataReceiveListener onGSNCDataReceiveListener = null;
     private OnGSNCTEMPDataReceiveListener onGSNCTEMPDataReceiveListener = null;
+    private OnRgbLightResponseListener onRgbLightResponseListener = null;
 
     private SerialPort mSerialPort;
     private OutputStream mOutputStream;
@@ -133,7 +135,9 @@ public abstract class SerialHelper {
                     continue;
                 }
 
-                if (service.RUNFLAG_FGGD == false && service.RUNFLAG_FGGD_HASSTART == false) {
+                // 原逻辑：非检测不读串口。手柄灯试亮/下发也要收 0x17，等待应答时必须读。
+                boolean detectionRunning = service.RUNFLAG_FGGD || service.RUNFLAG_FGGD_HASSTART;
+                if (!detectionRunning && !HandleLightController.isWaitingAck()) {
                     continue;
                 }
 
@@ -205,6 +209,11 @@ public abstract class SerialHelper {
                                     ArmsUtils.snackbarText("温度设置成功！");
                                 } else {
                                     ArmsUtils.snackbarText("温度设置失败！");
+                                }
+                                break;
+                            case 0x17:
+                                if (null != onRgbLightResponseListener) {
+                                    onRgbLightResponseListener.onDataReceive(buffer, size);
                                 }
                                 break;
                         }
@@ -362,5 +371,13 @@ public abstract class SerialHelper {
 
     public void setOnGSNCTEMPDataReceiveListener(OnGSNCTEMPDataReceiveListener dataReceiveListener) {
         onGSNCTEMPDataReceiveListener = dataReceiveListener;
+    }
+
+    public interface OnRgbLightResponseListener {
+        void onDataReceive(byte[] buffer, int size);
+    }
+
+    public void setOnRgbLightResponseListener(OnRgbLightResponseListener listener) {
+        onRgbLightResponseListener = listener;
     }
 }

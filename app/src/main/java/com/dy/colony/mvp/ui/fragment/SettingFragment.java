@@ -27,6 +27,7 @@ import com.dy.colony.greendao.beans.User;
 import com.dy.colony.mvp.contract.SettingContract;
 import com.dy.colony.mvp.model.entity.ObjUserData;
 import com.dy.colony.mvp.presenter.SettingPresenter;
+import com.dy.colony.mvp.ui.activity.HandleLightSettingActivity;
 import com.dy.colony.mvp.ui.activity.LoginActivity;
 import com.jess.arms.base.BaseFragment;
 import com.google.android.material.switchmaterial.SwitchMaterial;
@@ -130,7 +131,7 @@ public class SettingFragment extends BaseFragment<SettingPresenter> implements S
         }
     }
 
-    @OnClick({R.id.btn_logout, R.id.cv_avatar_main})
+    @OnClick({R.id.btn_logout, R.id.cv_avatar_main, R.id.cv_handle_light})
     public void click(View view) {
         switch (view.getId()) {
             case R.id.btn_logout:
@@ -144,6 +145,9 @@ public class SettingFragment extends BaseFragment<SettingPresenter> implements S
                 if (Constants.IS_OFFLINE_MODE) {
                     showHint();
                 }
+                break;
+            case R.id.cv_handle_light:
+                startActivity(new Intent(getActivity(), HandleLightSettingActivity.class));
                 break;
         }
 

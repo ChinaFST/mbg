@@ -13,6 +13,7 @@ import com.dy.colony.app.service.UpLoadIntentService;
 import com.dy.colony.app.utils.BitmapUtils;
 import com.dy.colony.app.utils.DataUtils;
 import com.dy.colony.app.utils.FileUtils;
+import com.dy.colony.app.utils.HandleLightController;
 import com.dy.colony.app.utils.NumberUtils;
 import com.dy.colony.app.utils.OpenCvUtils;
 import com.dy.colony.app.utils.PictureToolUtils;
@@ -1235,14 +1236,21 @@ public abstract class GalleryBean implements UsbReadWriteHelper.onUsbReciver {
             saveErrorCard(bitmap1, 1, bitmaps.size());
             ArmsUtils.snackbarText(StringUtils.getString(R.string.Card_recognition_error));
             for (int i = 0; i < bitmaps.size(); i++) {
-                bitmaps.get(i).recycle();
+                Bitmap b = bitmaps.get(i);
+                if (b != null && !b.isRecycled()) {
+                    b.recycle();
+                }
             }
             for (int i = 0; i < bitmapList.size(); i++) {
-                bitmapList.get(i).recycle();
+                Bitmap b = bitmapList.get(i);
+                if (b != null && !b.isRecycled()) {
+                    b.recycle();
+                }
             }
             setState(0);
             bitmapList.clear();
-            //System.gc();
+            // 卡识别失败也按错误灯效提示
+            HandleLightController.applyByRecord(null);
             return;
         }
 
@@ -1475,6 +1483,7 @@ public abstract class GalleryBean implements UsbReadWriteHelper.onUsbReciver {
         }
 
 
+        HandleLightController.applyByRecord(detection_record_fggd_nc);
         printAndUpload(detection_record_fggd_nc);
     }
 

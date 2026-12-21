@@ -33,8 +33,6 @@ import com.dy.colony.language.LanguageUtils;
 import com.dy.colony.language.MultiLanguage;
 import com.jess.arms.base.delegate.AppLifecycles;
 
-import org.opencv.android.BaseLoaderCallback;
-import org.opencv.android.LoaderCallbackInterface;
 import org.opencv.android.OpenCVLoader;
 
 import java.io.IOException;
@@ -109,28 +107,22 @@ public class AppLifecyclesImpl implements AppLifecycles {
         Constants.init(application);
         copyDatabase(application);
 
-        //opencv库初始化
-        BaseLoaderCallback mLoaderCallback = new BaseLoaderCallback(application) {
-            @Override
-            public void onManagerConnected(int status) {
-                switch (status) {
-                    case LoaderCallbackInterface.SUCCESS: {
-
-                    }
-                    break;
-                    default: {
-                        super.onManagerConnected(status);
-                    }
-                    break;
-                }
+        // OpenCV：只走 APK 内置 so，禁止 initAsync（Application 阶段无 Activity token，弹窗会崩）
+        try {
+            // opencv_java4 依赖 NDK libc++_shared，先显式加载
+            try {
+                System.loadLibrary("c++_shared");
+            } catch (Throwable ignored) {
+                // 若已由其它 native 加载可忽略
             }
-        };
-        if (!OpenCVLoader.initDebug()) {
-            LogUtils.d("Internal OpenCV library not found. Using OpenCV Manager for initialization");
-            OpenCVLoader.initAsync(OpenCVLoader.OPENCV_VERSION, application, mLoaderCallback);
-        } else {
-            LogUtils.d("OpenCV library found inside package. Using it!");
-            mLoaderCallback.onManagerConnected(LoaderCallbackInterface.SUCCESS);
+            if (OpenCVLoader.initDebug()) {
+                LogUtils.d("OpenCV initDebug ok");
+            } else {
+                System.loadLibrary("opencv_java4");
+                LogUtils.d("OpenCV initDebug false, loaded opencv_java4 directly");
+            }
+        } catch (Throwable t) {
+            LogUtils.e("OpenCV load failed: " + t.getMessage());
         }
 
 

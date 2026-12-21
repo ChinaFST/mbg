@@ -1840,21 +1840,28 @@ public final class FileUtils {
         return content;
     }
 
+    /**
+     * 仅落盘，不 recycle。Bitmap 生命周期由调用方释放，避免与外层二次 recycle 在高版本上 SIGSEGV。
+     */
     public static void saveErrorJTJCardBitmap(Bitmap bitmap, String path) {
-        if (bitmap==null){
+        if (bitmap == null || bitmap.isRecycled()) {
             return;
         }
+        BufferedOutputStream bos = null;
         try {
             FileOutputStream fout = new FileOutputStream(path);
-            BufferedOutputStream bos = new BufferedOutputStream(fout);
+            bos = new BufferedOutputStream(fout);
             bitmap.compress(Bitmap.CompressFormat.JPEG, 100, bos);
             bos.flush();
-            bos.close();
         } catch (IOException e) {
             e.printStackTrace();
-        }finally {
-            bitmap.recycle();
-            bitmap=null;
+        } finally {
+            if (bos != null) {
+                try {
+                    bos.close();
+                } catch (IOException ignored) {
+                }
+            }
         }
     }
 

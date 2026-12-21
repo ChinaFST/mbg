@@ -1,30 +1,48 @@
-apply plugin: 'com.android.application'
-apply plugin: 'org.greenrobot.greendao'
-android {
+plugins {
+    id 'com.android.application'
+}
 
-    compileSdkVersion rootProject.ext.android["compileSdkVersion"]
-    buildToolsVersion rootProject.ext.android["buildToolsVersion"]
-    //原来是Android 6.0不再支持 Apache HTTP client， 建议使用 HttpURLConnection 代替。如果还想要继续使用 Apache HTTP client 的，请在build.gradle中添加下面的代码
+android {
+    namespace 'com.dy.colony'
+    compileSdk rootProject.ext.android["compileSdkVersion"]
+    //原来是Android 6.0不再支持 Apache HTTP client
     useLibrary 'org.apache.http.legacy'
-    //java8
+
     compileOptions {
-        targetCompatibility JavaVersion.VERSION_1_8
-        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_17
+        sourceCompatibility JavaVersion.VERSION_17
     }
 
-    //默认配置,所有 productFlavors 都会继承 defaultConfig 中配置的属性
+    buildFeatures {
+        buildConfig true
+    }
+
     defaultConfig {
-        minSdkVersion rootProject.ext.android["minSdkVersion"]
-        targetSdkVersion rootProject.ext.android["targetSdkVersion"]
+        applicationId "com.dy.colony"
+        minSdk rootProject.ext.android["minSdkVersion"]
+        targetSdk rootProject.ext.android["targetSdkVersion"]
         versionCode rootProject.ext.android["versionCode"]
         versionName rootProject.ext.android["versionName"]
         testInstrumentationRunner rootProject.ext.dependencies["androidJUnitRunner"]
         multiDexEnabled true
 
+        externalNativeBuild {
+            cmake {
+                cppFlags ""
+                // OpenCV 预编译 so 依赖 libc++_shared，必须打进 APK
+                arguments "-DANDROID_STL=c++_shared"
+                abiFilters 'armeabi-v7a', 'arm64-v8a'
+            }
+        }
     }
 
-    packagingOptions {
-        exclude 'META-INF/proguard/androidx-annotations.pro'
+    packaging {
+        resources {
+            excludes += ['META-INF/proguard/androidx-annotations.pro']
+        }
+        jniLibs {
+            useLegacyPackaging = true
+        }
     }
 
     signingConfigs {
@@ -39,122 +57,84 @@ android {
     buildTypes {
         debug {
             buildConfigField "boolean", "LOG_DEBUG", "true"
-            //f配置文件
             buildConfigField "boolean", "USE_CANARY", "true"
-            //f配置文件 BuildConfig
             buildConfigField "boolean", "INITCRASH", "false"
-            //测试版
             buildConfigField "boolean", "ISBETA", "true"
-
-            minifyEnabled false  //是否进行混淆
-            //混淆文件位置
-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
-            multiDexKeepProguard file('multidex-config.pro')  //multiDex文件位置
-
             buildConfigField "boolean", "IS_beta", "true"
+
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            multiDexKeepProguard file('multidex-config.pro')
         }
 
         release {
             buildConfigField "boolean", "LOG_DEBUG", "false"
             buildConfigField "boolean", "USE_CANARY", "false"
             buildConfigField "boolean", "INITCRASH", "true"
-            //测试版
             buildConfigField "boolean", "ISBETA", "false"
 
-            minifyEnabled false   //是否进行混淆
-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             multiDexKeepProguard file('multidex-config.pro')
-            signingConfig signingConfigs.release
-
-
+            // signingConfig signingConfigs.release  // 本机无该 jks 时先注释，需要再开
         }
-
-
     }
 
-    flavorDimensions "moudle" //多维度打包
+    flavorDimensions = ["moudle"]
     productFlavors {
-
         productFlavor_TongYeJunChuang_Land {
-
             dimension "moudle"
-            //分光模块 分为6通道 和8 通道 不同通道ad值得算法不一样
             buildConfigField "int", "FGGD_TYPE", "8"
-            //替换百度appkey
-            manifestPlaceholders = [ DESIGN_WIDTH: "360", DESIGN_HEIGHT: "806"]
-//            manifestPlaceholders = [DESIGN_WIDTH: "1024", DESIGN_HEIGHT: "768"]
+            manifestPlaceholders = [DESIGN_WIDTH: "360", DESIGN_HEIGHT: "806"]
         }
-
-
     }
 
+    // GreenDAO 实体/Dao 已生成在 src/main/java，AGP9 下不再挂旧 greendao 插件
 
-    greendao {
-        schemaVersion rootProject.ext.android["greendaoVersion"]
-        daoPackage 'com.dy.colony.greendao.daos'
-        targetGenDir 'src/main/java'
-    }
-    //移除lint检测error
-    lintOptions {
-        disable 'InvalidPackage'
-        disable "ResourceType"
+    lint {
+        disable 'InvalidPackage', 'ResourceType'
         checkReleaseBuilds false
-        //true 错误发生后停止构建
         abortOnError false
     }
+
     sourceSets {
         main {
             jniLibs.srcDirs = ['libs']
         }
     }
+
     externalNativeBuild {
         cmake {
             path file('src/main/cpp/CMakeLists.txt')
         }
     }
 
-
-    android.applicationVariants.all {
-        variant ->
-            variant.outputs.all {
-                if (variant.buildType.name.equals("release")) {
-                    def value = getBuildConfigFieldValue(variant, "DEVICE_UPDATA_NAME")
-                    //在这里修改apk文件名
-                    outputFileName = "${variant.name}_${variant.versionName}_${variant.versionCode}_${new Date().format("yyyyMMddHHmmss")}.apk"
-                }
-            }
-    }
+    ndkVersion "27.0.12077973"
 }
 
-def static String getBuildConfigFieldValue(def variant, def fiedName) {
-    def properties = variant.productFlavors[0].properties
-    def name = properties.get("name")
-    if (name != variant.flavorName) {
-        return ""
-    }
-    def configs = properties.get("buildConfigFields")
-    def address = null
-    for (Map.Entry<String, Object> item : configs) {
-        def key = item.key
-        if (key == fiedName) {
-            address = item.value
-        }
-    }
-    if (address == null) return ""
-    def field = address.getClass().getDeclaredField("value")
-    field.setAccessible(true)
-    return field.get(address)
+tasks.withType(JavaCompile).configureEach {
+    options.fork = true
+    options.forkOptions.jvmArgs += [
+            '--add-opens=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED',
+            '--add-opens=jdk.compiler/com.sun.tools.javac.code=ALL-UNNAMED',
+            '--add-opens=jdk.compiler/com.sun.tools.javac.comp=ALL-UNNAMED',
+            '--add-opens=jdk.compiler/com.sun.tools.javac.file=ALL-UNNAMED',
+            '--add-opens=jdk.compiler/com.sun.tools.javac.jvm=ALL-UNNAMED',
+            '--add-opens=jdk.compiler/com.sun.tools.javac.main=ALL-UNNAMED',
+            '--add-opens=jdk.compiler/com.sun.tools.javac.parser=ALL-UNNAMED',
+            '--add-opens=jdk.compiler/com.sun.tools.javac.processing=ALL-UNNAMED',
+            '--add-opens=jdk.compiler/com.sun.tools.javac.tree=ALL-UNNAMED',
+            '--add-opens=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED',
+    ]
 }
 
 dependencies {
     implementation fileTree(include: ['*.jar'], dir: 'libs')
-    //support
-    implementation rootProject.ext.dependencies["cardview-v7"]
+    implementation rootProject.ext.dependencies["cardview"]
     implementation rootProject.ext.dependencies["design"]
-    //implementation rootProject.ext.dependencies["androideventbus"]
     implementation rootProject.ext.dependencies["eventbus"]
-    implementation 'androidx.appcompat:appcompat:1.1.0'
-    implementation 'androidx.constraintlayout:constraintlayout:1.1.3'
+    implementation 'androidx.appcompat:appcompat:1.7.0'
+    implementation 'androidx.constraintlayout:constraintlayout:2.2.0'
     implementation files('libs/cron4j-2.2.5.jar')
     implementation files('libs/core-3.2.1.jar')
     annotationProcessor rootProject.ext.dependencies["dagger2-compiler"]
@@ -162,81 +142,53 @@ dependencies {
     implementation rootProject.ext.dependencies["retrofit-url-manager"]
     implementation rootProject.ext.dependencies["lifecyclemodel"]
 
-    //view
     annotationProcessor(rootProject.ext.dependencies["butterknife-compiler"]) {
         exclude module: 'support-annotations'
     }
-    dependencies {
-        annotationProcessor 'com.jakewharton:butterknife-compiler:x.y.z'
-    }
     implementation rootProject.ext.dependencies["paginate"]
 
-    //arms
-    //implementation project(':arms')
-
-    //所以旧项目只要依赖 arms-autolayout 即可兼容之前的旧页面, 新页面可以使用 AndroidAutoSize 进行适配, 等有时间了再将旧页面全部替换为 AndroidAutoSize
     implementation rootProject.ext.dependencies["autosize"]
     implementation 'me.jessyan:arms-imageloader-glide:2.5.0'
-    implementation 'com.github.bumptech.glide:glide:4.10.0'
-    annotationProcessor 'com.github.bumptech.glide:compiler:4.10.0'
-    //test
-    androidTestImplementation('com.android.support.test.espresso:espresso-core:2.2.2', {
+    implementation 'com.github.bumptech.glide:glide:4.11.0'
+    annotationProcessor 'com.github.bumptech.glide:compiler:4.11.0'
+
+    androidTestImplementation('androidx.test.espresso:espresso-core:3.5.1') {
         exclude group: 'com.android.support', module: 'support-annotations'
-    })
+    }
     testImplementation rootProject.ext.dependencies["junit"]
-    debugImplementation rootProject.ext.dependencies["canary-debug"]
-    releaseImplementation rootProject.ext.dependencies["canary-release"]
-    testImplementation rootProject.ext.dependencies["canary-release"]
-    //greendao
+    // LeakCanary 2.2 的 alias 缺 android:exported，targetSdk>=31 会 merge 失败；暂用较新版
+    debugImplementation 'com.squareup.leakcanary:leakcanary-android:2.14'
+
     implementation rootProject.ext.dependencies["greendao"]
     implementation rootProject.ext.dependencies["GreenDaoUpgradeHelper"]
-    //multidex
     implementation rootProject.ext.dependencies["multidex"]
-    //logutils
     implementation rootProject.ext.dependencies["logutils"]
     implementation rootProject.ext.dependencies["rxandroid"]
-    //BaseRecyclerViewAdapterHelper
     implementation rootProject.ext.dependencies["BaseRecyclerViewAdapterHelper"]
-    //jxl
     implementation 'net.sourceforge.jexcelapi:jxl:2.6.12'
-    //SportDialog
     implementation rootProject.ext.dependencies["SportDialog"]
-    // retrofit-url-manager 运行时动态切换url
-    implementation rootProject.ext.dependencies["retrofit-url-manager"]
-    //PickerView
     implementation rootProject.ext.dependencies["PickerView"]
     implementation rootProject.ext.dependencies["fastjson"]
-    compile 'com.google.android.gms:play-services-auth:11.8.0'
+    implementation 'com.google.android.gms:play-services-auth:20.7.0'
     implementation 'com.nostra13.universalimageloader:universal-image-loader:1.9.5'
     implementation 'com.afollestad.material-dialogs:core:0.9.6.0'
     api 'com.github.shenbengit:PagerGridLayoutManager:1.1.7'
-    //MQTT
     implementation 'org.eclipse.paho:org.eclipse.paho.client.mqttv3:1.1.0'
     implementation 'org.eclipse.paho:org.eclipse.paho.android.service:1.1.1'
-//使用第三方jar代替本地自己配置ndk Android studio 更新后ndk抽疯用不了
     implementation rootProject.ext.dependencies["AndroidSerialPort"]
-    //implementation 'com.github.itfitness:MQTTAndroid:1.0.0'
     implementation 'com.blankj:utilcode:1.30.7'
     implementation 'com.github.warkiz.widget:indicatorseekbar:2.1.2'
-    //implementation 'org.quartz-scheduler:quartz:2.3.0'
-    //implementation rootProject.ext.dependencies["usb-serial-for-android"]
-    //arms
     implementation project(':arms')
-    //opencv
-    implementation project(path: ':opencvsdk480')
-    // PhotoView
+    implementation project(':opencvsdk480')
     implementation 'com.github.chrisbanes:PhotoView:2.0.0'
-    //取色盘
     implementation 'com.dingmouren.colorpicker:colorpicker:1.0.1'
     implementation 'com.github.getActivity:TitleBar:10.5'
     implementation 'com.github.getActivity:ShapeView:10.0'
     implementation rootProject.ext.dependencies["materialsearchview"]
-    //MPAndroidChart
     implementation rootProject.ext.dependencies["MPAndroidChart"]
     implementation rootProject.ext.dependencies["swipelayout"]
     implementation 'com.github.barteksc:android-pdf-viewer:2.8.2'
-    implementation 'com.squareup.okhttp3:logging-interceptor:3.11.0'
+    implementation 'com.squareup.okhttp3:logging-interceptor:3.12.9'
     // 引入 SplashScreen 官方库（目前稳定的版本是 1.0.1）
     //implementation 'androidx.core:core-splashscreen:1.0.1'
 }
-

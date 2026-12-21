@@ -426,6 +426,11 @@
     <string name="data_generation_successful">Data generation successful!</string>
     <string name="check_QQ_installed">Please check if QQ is installed.</string>
     <string name="Bundle_empty">Bundle is empty</string>
-
+    <string name="handle_light_setting" translatable="false">Handle Light</string>
+    <string name="handle_light_state_hint" translatable="false">Tap a result state to switch light; adjusting color updates live and is remembered as last value</string>
+    <string name="handle_light_error" translatable="false">Error</string>
+    <string name="handle_light_brightness" translatable="false">Brightness</string>
+    <string name="handle_light_preview_ok" translatable="false">Synced to light board</string>
+    <string name="handle_light_preview_fail" translatable="false">Sync failed: %1$s</string>
 
 </resources>

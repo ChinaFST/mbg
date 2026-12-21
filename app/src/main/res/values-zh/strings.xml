@@ -426,5 +426,11 @@
     <string name="data_generation_successful">数据生成成功！</string>
     <string name="check_QQ_installed">请检查是否安装QQ！</string>
     <string name="Bundle_empty">Bundle为空</string>
+    <string name="handle_light_setting" translatable="false">手柄灯效</string>
+    <string name="handle_light_state_hint" translatable="false">点判定状态切灯色；调色实时下发，自动记为该状态最后一次颜色</string>
+    <string name="handle_light_error" translatable="false">错误</string>
+    <string name="handle_light_brightness" translatable="false">亮度</string>
+    <string name="handle_light_preview_ok" translatable="false">已同步到灯板</string>
+    <string name="handle_light_preview_fail" translatable="false">同步失败：%1$s</string>
 
 </resources>

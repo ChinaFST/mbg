@@ -1,4 +1,27 @@
-include ':opencvsdk480'
-include ':arms'
-include ':app'
+pluginManagement {
+    repositories {
+        maven { url 'https://maven.aliyun.com/repository/google' }
+        maven { url 'https://maven.aliyun.com/repository/public' }
+        maven { url 'https://maven.aliyun.com/repository/gradle-plugin' }
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        maven { url 'https://maven.aliyun.com/repository/google' }
+        maven { url 'https://maven.aliyun.com/repository/public' }
+        maven { url 'https://jitpack.io' }
+        maven { url 'https://repo.eclipse.org/content/repositories/paho-releases/' }
+        google()
+        mavenCentral()
+    }
+}
+
 rootProject.name = "mbg"
+include ':app'
+include ':arms'
+include ':opencvsdk480'

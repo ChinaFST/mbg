@@ -20,10 +20,14 @@ import android.app.Application;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
+import android.view.Window;
 import android.widget.TextView;
 
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.Toolbar;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 
 import com.dy.colony.R;
 
@@ -90,7 +94,12 @@ public class ActivityLifecycleCallbacksImpl implements Application.ActivityLifec
             View decorView = activity.getWindow().getDecorView();
             decorView.setFocusable(true);
             decorView.setFocusableInTouchMode(true);
-
+            // 弹窗/权限页返回后系统栏可能被拉回，窗口重新获焦时再藏一次
+            decorView.getViewTreeObserver().addOnWindowFocusChangeListener(hasFocus -> {
+                if (hasFocus && !activity.isFinishing()) {
+                    hideSystemNavigationBar(activity);
+                }
+            });
         }
     }
 
@@ -98,6 +107,32 @@ public class ActivityLifecycleCallbacksImpl implements Application.ActivityLifec
     public void onActivityResumed(Activity activity) {
         //Timber.i(activity + " - onActivityResumed");
         //LogUtils.d(activity.getLocalClassName()+"-onActivityResumed");
+        hideSystemNavigationBar(activity);
+    }
+
+    /**
+     * 仪器场景：全局隐藏系统导航栏（返回/主页/多任务），避免与 App 底部栏重合。
+     * 粘性模式：从边缘滑出可短暂出现，松手后自动再藏。
+     * 永久禁用三键需设备管理员/厂商定制，普通 App 做不到。
+     */
+    private void hideSystemNavigationBar(Activity activity) {
+        Window window = activity.getWindow();
+        View decorView = window.getDecorView();
+        WindowInsetsControllerCompat controller =
+                WindowCompat.getInsetsController(window, decorView);
+        if (controller != null) {
+            controller.setSystemBarsBehavior(
+                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            controller.hide(WindowInsetsCompat.Type.navigationBars());
+            return;
+        }
+        // 极低概率兜底（InsetsController 不可用时）
+        //noinspection deprecation
+        decorView.setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                        | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                        | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                        | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
     }
 
     @Override

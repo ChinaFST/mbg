@@ -1,0 +1,1 @@
+# OpenCV consumer rules (placeholder)

@@ -3,11 +3,11 @@ package com.dy.colony.mvp.ui.activity;
 import android.Manifest;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
-import android.os.PersistableBundle;
 import android.provider.Settings;
 import android.util.Log;
 import android.view.View;
@@ -15,10 +15,13 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.Toast;
 
-import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.app.ActivityCompat;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentManager;
 import androidx.fragment.app.FragmentTransaction;
@@ -50,6 +53,8 @@ public class HomeActivity extends BaseActivity<HomePresenter> implements HomeCon
 
     @BindView(R.id.fragment_container)
     FrameLayout mFragmentContainer;
+    @BindView(R.id.bottom_bar)
+    LinearLayout mBottomBar;
     @BindView(R.id.nav_main)
     LinearLayout mNavMain;
     @BindView(R.id.nav_record)
@@ -82,12 +87,35 @@ public class HomeActivity extends BaseActivity<HomePresenter> implements HomeCon
 
     @Override
     public void initData(@Nullable Bundle savedInstanceState) {
+        applyBottomBarWindowInsets();
         checkLocationPermission();
         mFragmentManager = getSupportFragmentManager();
         showFragment(0);
         //GpioUtils.writeGpioDirectly("/sys/class/gpiocontrol/gpiocontrol/gpiocontrol150",1+"");
         // GpioUtils.writeGpioWithSu("/sys/class/gpiocontrol/gpiocontrol/gpiocontrol150",1+"");
         checkAndRequestManageStoragePermission();
+    }
+
+    /**
+     * targetSdk 35+ 强制边到边绘制，底部栏需主动避开系统导航栏，否则会与三键/手势条重合。
+     */
+    private void applyBottomBarWindowInsets() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            getWindow().setNavigationBarColor(Color.WHITE);
+        }
+        WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView())
+                .setAppearanceLightNavigationBars(true);
+
+        final int padLeft = mBottomBar.getPaddingLeft();
+        final int padTop = mBottomBar.getPaddingTop();
+        final int padRight = mBottomBar.getPaddingRight();
+        final int padBottom = mBottomBar.getPaddingBottom();
+        ViewCompat.setOnApplyWindowInsetsListener(mBottomBar, (v, windowInsets) -> {
+            Insets navInsets = windowInsets.getInsets(WindowInsetsCompat.Type.navigationBars());
+            v.setPadding(padLeft, padTop, padRight, padBottom + navInsets.bottom);
+            return windowInsets;
+        });
+        ViewCompat.requestApplyInsets(mBottomBar);
     }
 
     List<String> permissionDeniedList = new ArrayList<>();

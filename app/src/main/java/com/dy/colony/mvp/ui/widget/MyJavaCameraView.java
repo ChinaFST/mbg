@@ -95,7 +95,8 @@ public class MyJavaCameraView extends CameraBridgeViewBase implements Camera.Pre
             mCamera = null;
 
             // 获取你当前设置的索引 (比如 0, 1, 98前置, 99后置, -1任意)
-            int localCameraIndex = getCameraIndex();
+            // 3568/Core OpenCV 无 getCameraIndex()，直接用基类 protected 字段
+            int localCameraIndex = mCameraIndex;
 
             // ================= 开始补充的多路查找逻辑 =================
             if (localCameraIndex == CameraBridgeViewBase.CAMERA_ID_ANY) {
@@ -275,7 +276,7 @@ public class MyJavaCameraView extends CameraBridgeViewBase implements Camera.Pre
 
                     /* Finally we are ready to start the preview */
                     Log.d(TAG, "startPreview");
-                    Log.d(TAG, getCameraIndex()+"  CameraIndex()");
+                    Log.d(TAG, mCameraIndex + "  CameraIndex()");
                     mCamera.startPreview();
                 } else {
                     result = false;
