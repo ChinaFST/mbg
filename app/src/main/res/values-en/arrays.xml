@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="jtj_method">
+        <item>Line Elimination</item>
+        <item>Colorimetric</item>
+    </string-array>
+
+    <string-array name="results">
+        <item>All</item>
+        <item>Pass</item>
+        <item>Fail</item>
+        <item>other</item>
+    </string-array>
+
+    <string-array name="moudles">
+        <item>All</item>
+        <item>Spectrophotometry</item>
+        <item>Colloidal Gold</item>
+    </string-array>
+
+    <string-array name="checkdecome">
+        <item>Pass</item>
+        <item>Fail</item>
+    </string-array>
+
+    <string-array name="checkresult">
+        <item>Negative</item>
+        <item>Positive</item>
+    </string-array>
+
+    <string-array name="methods">
+        <item>Inhibition rate method</item>
+        <item>Standard curve method</item>
+        <item>kinetic method</item>
+        <item>Coefficient method</item>
+    </string-array>
+
+    <string-array name="lengths">
+        <item>410</item>
+        <item>536 </item>
+        <item>595</item>
+        <item>620</item>
+    </string-array>
+</resources>

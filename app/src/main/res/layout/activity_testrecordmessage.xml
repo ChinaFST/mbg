@@ -114,7 +114,8 @@
                     <RadioButton
                         android:id="@+id/testmethod"
                         android:layout_width="0dp"
-                        android:layout_height="40dp"
+                        android:layout_height="wrap_content"
+                        android:minHeight="40dp"
                         android:layout_weight="1"
                         android:background="@drawable/s_paas"
                         android:button="@null"
@@ -133,7 +134,8 @@
                     <RadioButton
                         android:id="@+id/testresult"
                         android:layout_width="0dp"
-                        android:layout_height="40dp"
+                        android:layout_height="wrap_content"
+                        android:minHeight="40dp"
                         android:layout_weight="1"
                         android:background="@drawable/s_paas"
                         android:button="@null"

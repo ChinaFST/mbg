@@ -1,12 +1,14 @@
 package com.dy.colony.mvp.ui.fragment;
 
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
+import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -53,6 +55,19 @@ public class MainFragment extends BaseFragment<MainPresenter> implements MainCon
     @Override
     public View initView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
         return inflater.inflate(R.layout.fragment_main, container, false);
+    }
+
+    @Override
+    public void onConfigurationChanged(@NonNull Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        View view = getView();
+        if (view == null) return;
+        view.<TextView>findViewById(R.id.label_food_safety).setText(R.string.conventional_food_safety);
+        view.<TextView>findViewById(R.id.label_start_test).setText(R.string.start_test);
+        view.<TextView>findViewById(R.id.label_jtj).setText(R.string.JTJ_TestMoudle_P);
+        view.<TextView>findViewById(R.id.label_halal_title).setText(R.string.halal_verification);
+        view.<TextView>findViewById(R.id.label_halal_test).setText(R.string.halal_verification);
+        view.<TextView>findViewById(R.id.label_pork_alcohol).setText(R.string.pork_alcohol);
     }
 
     @Override

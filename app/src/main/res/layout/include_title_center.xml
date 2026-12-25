@@ -10,41 +10,31 @@
         android:layout_height="wrap_content">
 
         <androidx.appcompat.widget.Toolbar
-            android:id="@+id/toolbar"
+            android:id="@+id/record_toolbar"
             style="@style/AppTitleToolbarStyle">
 
-            <RelativeLayout
-                android:id="@+id/toolbar_back"
-                android:layout_width="wrap_content"
+            <ImageButton
+                android:id="@+id/record_back"
+                android:layout_width="40dp"
                 android:layout_height="match_parent"
-                android:gravity="start">
-
-                <ImageView
-                    android:layout_width="20dp"
-                    android:layout_height="20dp"
-                    android:layout_centerVertical="true"
-                    android:layout_marginLeft="10dp"
-                    android:layout_marginRight="10dp"
-                    android:src="@drawable/icon_back" />
-            </RelativeLayout>
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/str_back"
+                android:src="@drawable/icon_back"
+                android:scaleType="fitCenter"
+                android:padding="10dp"
+                android:visibility="gone" />
 
             <TextView
-                android:id="@+id/toolbar_title"
+                android:id="@+id/record_title"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="center"
+                android:text="@string/test_record"
                 android:textColor="@color/white"
                 android:textSize="@dimen/title_bar_size" />
-        </androidx.appcompat.widget.Toolbar>
 
-        <com.miguelcatalan.materialsearchview.MaterialSearchView
-            android:id="@+id/search_view"
-            style="@style/MyMaterialSearchViewStyle"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:hint="@string/pleaceinputkeyword"
-            android:textColor="@color/white"
-            android:visibility="visible" />
+            <include layout="@layout/include_search_bar" />
+        </androidx.appcompat.widget.Toolbar>
 
     </FrameLayout>
 

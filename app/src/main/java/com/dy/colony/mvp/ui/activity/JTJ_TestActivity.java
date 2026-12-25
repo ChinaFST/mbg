@@ -36,6 +36,9 @@ import com.apkfuns.logutils.LogUtils;
 import com.dy.colony.Constants;
 import com.dy.colony.MyAppLocation;
 import com.dy.colony.R;
+import com.dy.colony.app.utils.OpenCvUtils;
+import com.dy.colony.app.utils.CameraBackgroundLightController;
+import com.dy.colony.app.utils.DetectionLightManager;
 import com.dy.colony.di.component.DaggerJTJ_TestComponent;
 import com.dy.colony.greendao.beans.Detection_Record_FGGD_NC;
 import com.dy.colony.greendao.beans.JTJTestItem;
@@ -169,6 +172,7 @@ public class JTJ_TestActivity extends BaseActivity<JTJ_TestPresenter> implements
 
     @Override
     public int initView(@Nullable Bundle savedInstanceState) {
+        OpenCvUtils.ensureLoaded();
         return R.layout.activity_jtj_test; //如果你不需要框架帮你设置 setContentView(id) 需要自行设置,请返回 0
     }
 
@@ -180,6 +184,7 @@ public class JTJ_TestActivity extends BaseActivity<JTJ_TestPresenter> implements
             type = getIntent().getIntExtra(Constants.JUMP_PARAM_TYPE, 0);
         }
 
+        DetectionLightManager.JTJ.onEnter();
         initGallery();
         setLinstenter();
         initLongClickListener();
@@ -228,11 +233,19 @@ public class JTJ_TestActivity extends BaseActivity<JTJ_TestPresenter> implements
                 //Log.d("wzx","  "+inputFrame.width() + " " + inputFrame.height());
                 Mat mMat1 = inputFrame.submat(0, inputFrame.rows(), 0, inputFrame.cols() / 2);
                 MyJTJ_TestView_External myJTJ_testView_external1 = (MyJTJ_TestView_External) mJTJTestViews.get(0);
-                Utils.matToBitmap(mMat1, mBitmap1);
+                try {
+                    Utils.matToBitmap(mMat1, mBitmap1);
+                } finally {
+                    mMat1.release();
+                }
                 myJTJ_testView_external1.onReciverSuccess(mBitmap1);
                 Mat mMat2 = inputFrame.submat(0, inputFrame.rows(), inputFrame.cols() / 2, inputFrame.cols());
                 MyJTJ_TestView_External myJTJ_testView_external2 = (MyJTJ_TestView_External) mJTJTestViews.get(1);
-                Utils.matToBitmap(mMat2, mBitmap2);
+                try {
+                    Utils.matToBitmap(mMat2, mBitmap2);
+                } finally {
+                    mMat2.release();
+                }
                 myJTJ_testView_external2.onReciverSuccess(mBitmap2);
                 //Imgproc.rectangle(inputFrame, rect_show,new Scalar(255,0,0,255),2);
                 return inputFrame;
@@ -245,24 +258,41 @@ public class JTJ_TestActivity extends BaseActivity<JTJ_TestPresenter> implements
 
     @Override
     public void onPause() {
+        LogUtils.d("胶体金页面 onPause");
         super.onPause();
+        for (BaseJTJTestView view : mJTJTestViews) {
+            ((MyJTJ_TestView_External) view).cancelWaitingForFrame();
+        }
         if (mJavacamrea != null) {
             mJavacamrea.disableView();
         }
-        MyAppLocation.myAppLocation.mSerialDataService.mData_SerialControl.send(new byte[]{0x7E, 0x14, 0x01, 0x00, 0x00, (byte) 0xCC, (byte) 0xAA});
+        setCameraBackgroundLightEnabled(false);
     }
 
     @Override
     public void onResume() {
+        LogUtils.d("胶体金页面 onResume");
         super.onResume();
         if (mJavacamrea != null) {
             mJavacamrea.enableView();
         }
-        MyAppLocation.myAppLocation.mSerialDataService.mData_SerialControl.send(new byte[]{0x7E, 0x14, 0x01, 0x00, 0x01, (byte) 0xCC, (byte) 0xAA});
+        setCameraBackgroundLightEnabled(true);
+    }
+
+    private void setCameraBackgroundLightEnabled(boolean enabled) {
+        if (MyAppLocation.myAppLocation == null
+                || MyAppLocation.myAppLocation.mSerialDataService == null) {
+            CameraBackgroundLightController.setEnabled(null, enabled);
+            return;
+        }
+        CameraBackgroundLightController.setEnabled(
+                MyAppLocation.myAppLocation.mSerialDataService.mData_SerialControl, enabled);
     }
 
     @Override
     public void onDestroy() {
+        if (!isChangingConfigurations()) DetectionLightManager.JTJ.onExit();
+        LogUtils.d("胶体金页面 onDestroy");
         super.onDestroy();
         if (mJavacamrea != null) {
             mJavacamrea.disableView();
@@ -379,7 +409,8 @@ public class JTJ_TestActivity extends BaseActivity<JTJ_TestPresenter> implements
 
             @Override
             public void afterTextChanged(Editable s) {
-                if (!TextUtils.isEmpty(s.toString()) && mSamplenameLayout.getVisibility() == VISIBLE) {
+                if (nowShowBean != null && nowShowBean.getState() != 1
+                        && !TextUtils.isEmpty(s.toString()) && mSamplenameLayout.getVisibility() == VISIBLE) {
                     ((Detection_Record_FGGD_NC) MyAppLocation.myAppLocation.mSerialDataService.mJTJGalleryBeanList.get(mIndex)).setSamplenameByself(s.toString());
                 }
 
@@ -398,7 +429,8 @@ public class JTJ_TestActivity extends BaseActivity<JTJ_TestPresenter> implements
 
             @Override
             public void afterTextChanged(Editable s) {
-                if (!TextUtils.isEmpty(s.toString()) && mSamplenumLayout.getVisibility() == VISIBLE) {
+                if (nowShowBean != null && nowShowBean.getState() != 1
+                        && !TextUtils.isEmpty(s.toString()) && mSamplenumLayout.getVisibility() == VISIBLE) {
                     ((Detection_Record_FGGD_NC) MyAppLocation.myAppLocation.mSerialDataService.mJTJGalleryBeanList.get(mIndex)).setSerialNumber(s.toString());
                 }
 
@@ -448,6 +480,10 @@ public class JTJ_TestActivity extends BaseActivity<JTJ_TestPresenter> implements
             public boolean onTouch(View v, MotionEvent event) {
                 if (event.getAction() == MotionEvent.ACTION_DOWN) {
                     if (null == nowShowBean) {
+                        return true;
+                    }
+                    if (nowShowBean.getState() == 1) {
+                        ArmsUtils.snackbarText(getString(R.string.testing_wait));
                         return true;
                     }
                     mPresenter.makeChoseSampleplace(mIndex);

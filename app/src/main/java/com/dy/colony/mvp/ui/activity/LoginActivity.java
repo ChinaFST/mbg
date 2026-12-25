@@ -12,6 +12,9 @@ import android.os.PersistableBundle;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
+import android.view.WindowInsets;
+import android.view.WindowInsetsAnimation;
+import android.window.SplashScreenView;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.CompoundButton;
@@ -21,12 +24,15 @@ import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.RequiresApi;
+import androidx.core.view.OneShotPreDrawListener;
 
 import com.apkfuns.logutils.LogUtils;
 import com.blankj.utilcode.util.StringUtils;
 import com.dy.colony.BuildConfig;
 import com.dy.colony.Constants;
 import com.dy.colony.R;
+import com.dy.colony.app.utils.OpenCvUtils;
 import com.dy.colony.app.utils.SPUtils;
 import com.dy.colony.di.component.DaggerLoginComponent;
 import com.dy.colony.greendao.beans.User;
@@ -37,6 +43,8 @@ import com.google.gson.Gson;
 import com.jess.arms.base.BaseActivity;
 import com.jess.arms.di.component.AppComponent;
 import com.jess.arms.utils.ArmsUtils;
+
+import java.util.List;
 
 import javax.inject.Inject;
 
@@ -77,6 +85,9 @@ public class LoginActivity extends BaseActivity<LoginPresenter> implements Login
     protected void onCreate(Bundle savedInstanceState) {
         setTheme(R.style.AppTheme);
         super.onCreate(savedInstanceState);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            syncSplashWithNavigationBar();
+        }
         ButterKnife.bind(this);
         Intent intent = getIntent();
         Bundle extras = intent.getExtras();
@@ -89,6 +100,57 @@ public class LoginActivity extends BaseActivity<LoginPresenter> implements Login
                 }
             }
         }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.S)
+    private void syncSplashWithNavigationBar() {
+        // 系统三键退出时保留原启动画面，避免三键滑过登录页底部文字。
+        class SplashExit extends WindowInsetsAnimation.Callback {
+            private SplashScreenView splash;
+            private boolean animating;
+
+            SplashExit() {
+                super(DISPATCH_MODE_CONTINUE_ON_SUBTREE);
+            }
+
+            @Override
+            public void onPrepare(@NonNull WindowInsetsAnimation animation) {
+                if ((animation.getTypeMask() & WindowInsets.Type.navigationBars()) != 0) {
+                    animating = true;
+                }
+            }
+
+            @NonNull
+            @Override
+            public WindowInsets onProgress(@NonNull WindowInsets insets,
+                                           @NonNull List<WindowInsetsAnimation> runningAnimations) {
+                return insets;
+            }
+
+            @Override
+            public void onEnd(@NonNull WindowInsetsAnimation animation) {
+                if ((animation.getTypeMask() & WindowInsets.Type.navigationBars()) != 0) {
+                    animating = false;
+                    releaseIfReady();
+                }
+            }
+
+            void onExit(SplashScreenView view) {
+                splash = view;
+                releaseIfReady();
+            }
+
+            private void releaseIfReady() {
+                if (animating || splash == null) return;
+                // onEnd 分发期间不能修改 DecorView 的子视图。
+                mActivityLogin.setWindowInsetsAnimationCallback(null);
+                splash.post(splash::remove);
+                splash = null;
+            }
+        }
+        SplashExit exit = new SplashExit();
+        mActivityLogin.setWindowInsetsAnimationCallback(exit);
+        getSplashScreen().setOnExitAnimationListener(exit::onExit);
     }
 
     @Override
@@ -111,6 +173,9 @@ public class LoginActivity extends BaseActivity<LoginPresenter> implements Login
         initCb();
         initUserInfor();
         initVersion();
+        OneShotPreDrawListener.add(mActivityLogin, () -> mActivityLogin.post(() ->
+                ArmsUtils.obtainAppComponentFromContext(getApplication()).executorService()
+                        .execute(OpenCvUtils::ensureLoaded)));
         mUsename.setText("Scy001");
         mPassword.setText("Scy@12346");
     }

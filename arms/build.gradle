@@ -78,6 +78,9 @@ dependencies {
         exclude module: 'rxandroid'
         exclude module: 'rxlifecycle'
     }
+
+    // utilcode
+    api 'com.blankj:utilcode:1.30.7'
     api(rootProject.ext.dependencies["rxpermissions2"]) {
         exclude module: 'rxjava'
         exclude module: 'annotation'

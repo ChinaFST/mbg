@@ -30,7 +30,8 @@ ext {
             FloatingActionMenuversion           : "1.6.4",
             BaseRecyclerViewAdapterHelperVersion: "2.9.46",
             AndroidSerialPortversion            : "1.0.8",
-            usbserialforandroid                 : "2.2.2"
+            usbserialforandroid                 : "2.2.2",
+            xxpermissionsVersion                : "26.5"
     ]
 
     dependencies = [
@@ -146,12 +147,11 @@ ext {
             "PickerView"                   : "com.contrarywind:Android-PickerView:4.1.8",
             //compile 'com.github.yhaolpz:FloatWindow:1.0.9'
             "FloatWindow"                  : "com.github.yhaolpz:FloatWindow:1.0.9",
-            //compile 'com.miguelcatalan:materialsearchview:1.4.0'
-            "materialsearchview"           : "com.miguelcatalan:materialsearchview:1.4.0",
             //implementation 'com.github.d-max:spots-dialog:1.1@aar'
             "SportDialog"                  : "com.github.d-max:spots-dialog:1.1@aar",
             "fastjson"                     : "com.alibaba:fastjson:1.1.72.android",
             "multidex"                     : 'androidx.multidex:multidex:2.0.0',
             "MPAndroidChart"               : "com.github.PhilJay:MPAndroidChart:${version["MPAndroidChartVersion"]}",
+            "xxpermissions"                : "com.github.getActivity:XXPermissions:${version["xxpermissionsVersion"]}",
     ]
 }

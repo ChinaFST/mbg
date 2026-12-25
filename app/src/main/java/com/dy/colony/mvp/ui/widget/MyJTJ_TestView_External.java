@@ -8,7 +8,6 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Typeface;
-import android.os.Looper;
 import android.util.TypedValue;
 import android.view.LayoutInflater;
 import android.view.SurfaceHolder;
@@ -27,9 +26,7 @@ import android.widget.TextView;
 import androidx.annotation.NonNull;
 
 import com.apkfuns.logutils.LogUtils;
-import com.blankj.utilcode.util.StringUtils;
 import com.daimajia.swipe.SwipeLayout;
-import com.dy.colony.BuildConfig;
 import com.dy.colony.MyAppLocation;
 import com.dy.colony.R;
 import com.dy.colony.app.utils.BitmapUtils;
@@ -89,6 +86,8 @@ public class MyJTJ_TestView_External extends BaseJTJTestView implements SurfaceH
     private Context mContext;
     private Typeface mTf;
     private ViewHolder mViewHolder;
+    private final GalleryBean channel;
+    private final ExternalCardTest cardTest;
     private int mIndex;
     private SurfaceHolder mSurfaceHolder;
     private boolean showTestResultNumber = false;
@@ -96,7 +95,7 @@ public class MyJTJ_TestView_External extends BaseJTJTestView implements SurfaceH
 
     @Override
     public GalleryBean getGallery() {
-        return MyAppLocation.myAppLocation.mSerialDataService.mJTJGalleryBeanList.get(mIndex);
+        return channel;
     }
 
     @Override
@@ -107,6 +106,10 @@ public class MyJTJ_TestView_External extends BaseJTJTestView implements SurfaceH
     public MyJTJ_TestView_External(@NonNull Context context, int index) {
         super(context);
         mIndex = index;
+        channel = MyAppLocation.myAppLocation.mSerialDataService.mJTJGalleryBeanList.get(index);
+        cardTest = new ExternalCardTest(channel,
+                ArmsUtils.obtainAppComponentFromContext(MyAppLocation.myAppLocation).executorService(),
+                this::onTestFinished);
         mContext = context;
         init();
     }
@@ -185,50 +188,34 @@ public class MyJTJ_TestView_External extends BaseJTJTestView implements SurfaceH
 
     @Override
     public void startTest() {
-
-        int state = getGallery().getState();
-        if (state == 1) {
-            ArmsUtils.snackbarText(StringUtils.getString(R.string.testing_wait));
+        if (judgeState(0)) return;
+        if (!checkMessageState()) {
+            ArmsUtils.snackbarText(mContext.getString(R.string.hint_sel_project_sample));
             return;
         }
-        if (mBitmaps.size() < 1) {
-            ArmsUtils.snackbarText(StringUtils.getString(R.string.image_being_received));
+        if (!cardTest.start()) return;
+        mViewHolder.mChart.clear();
+        mViewHolder.mChart.clearAnimation();
+        mViewHolder.mChart.setBackground(null);
+        lineData.clearValues();
+    }
+
+    public void cancelWaitingForFrame() {
+        cardTest.cancelWaiting();
+    }
+
+    private void onTestFinished(int error) {
+        if (mViewHolder == null || ((JTJ_TestActivity) mContext).isFinishing()) return;
+        if (error != 0) {
+            ArmsUtils.snackbarText(mContext.getString(error));
+            return;
         }
-        //判断检测所需信息是否完整
-        if (checkMessageState()) {
-            boolean data = mViewHolder.mChart.isEmpty();
-            if (!data) {
-                post(new Runnable() {
-                    @Override
-                    public void run() {
-                        LogUtils.d("主线程--" + (Looper.myLooper() == Looper.getMainLooper()));
-                        mViewHolder.mChart.clear();
-                        mViewHolder.mChart.setBackground(null);
-                    }
-                });
-
-            }
-            //当出现一些临界情况如快速点击开始检测按钮，最后的任务会导致执行失败，在提交最后一个任务时  getGallery().checkData_External中的FileUtils.saveBitmaplevel1中
-            //保存的bitmap可能会释放掉
-            ArmsUtils.obtainAppComponentFromContext(MyAppLocation.myAppLocation).executorService().submit(new Runnable() {
-                @Override
-                public void run() {
-                    LogUtils.d("obtainAppComponentFromContext");
-
-                    /*boolean haveCard = PictureToolUtils.isHaveCard_External(mBitmaps.get(0), getGallery().getGalleryNum());
-                    LogUtils.d(haveCard);
-                    if (!haveCard) {
-                        getGallery().setState(3);
-                        ArmsUtils.snackbarText("请插入胶体金卡");
-                        return;
-                    }*/
-                    getGallery().checkData_External(mBitmaps);
-
-                }
-            });
+        if (channel.getJTJCardModel() == 3 || channel.getJTJCardModel() == 4) {
+            initDataMessage3();
         } else {
-            ArmsUtils.snackbarText(mContext.getString(R.string.hint_sel_project_sample));
+            initDataMessage();
         }
+        reFresh();
     }
 
     private void makeNewResultDialog(GalleryBean item) {
@@ -274,7 +261,7 @@ public class MyJTJ_TestView_External extends BaseJTJTestView implements SurfaceH
                 }
 
 
-                item.newResult(s_result1, s_decome1);
+                if (!judgeState(0)) item.newResult(s_result1, s_decome1);
 
             }
         });
@@ -287,8 +274,6 @@ public class MyJTJ_TestView_External extends BaseJTJTestView implements SurfaceH
     }
 
 
-    boolean clickStart = false;
-
     private void initClickListener() {
         mViewHolder.mSwipe.setOnClickListener(new OnClickListener() {
             @Override
@@ -297,28 +282,11 @@ public class MyJTJ_TestView_External extends BaseJTJTestView implements SurfaceH
             }
         });
         //开始检测
-        mViewHolder.mJtjStartTest.setOnClickListener(new OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                clickStart = true;
-                for (int i = 0; i < mBitmaps.size(); i++) {
-                    mBitmaps.get(i).recycle();
-                }
-                if (!mViewHolder.mChart.isEmpty()) {
-                    mViewHolder.mChart.clearValues();
-                }
-                mViewHolder.mChart.clear();
-                mViewHolder.mChart.clearAnimation();
-                mViewHolder.mChart.setBackground(null);
-                mBitmaps.clear();
-                lineData.clearValues();
-            }
-
-
-        });
+        mViewHolder.mJtjStartTest.setOnClickListener(v -> startTest());
         mViewHolder.mJtjStartTest.setOnLongClickListener(new OnLongClickListener() {
             @Override
             public boolean onLongClick(View v) {
+                if (judgeState(0)) return true;
                 BaseSampleMessage sampleMessage = getGallery().getSampleMessage();
                 BaseProjectMessage projectMessage = getGallery().getProjectMessage();
                 if (sampleMessage == null) {
@@ -359,6 +327,7 @@ public class MyJTJ_TestView_External extends BaseJTJTestView implements SurfaceH
             @Override
             public boolean onLongClick(View v) {
                 mViewHolder.mSwipe.close();
+                if (judgeState(0)) return true;
                 getGallery().cleanJTJNotJudgeState();
                 //setPicture(BitmapFactory.decodeResource(getResources(), R.drawable.camera));
                 if (!mViewHolder.mChart.isEmpty()) {
@@ -500,26 +469,7 @@ public class MyJTJ_TestView_External extends BaseJTJTestView implements SurfaceH
 
     @Override
     public void onReciverSuccess(List<List<Float>> userfuldata, List<double[]> data) {
-        LogUtils.d("结果回调");
-        if (mContext == null || ((JTJ_TestActivity) mContext).isFinishing()) {
-            LogUtils.d("onReciverSuccess,activity已经销毁");
-            return;
-        }
-        getGallery().setState(2);
-        ((JTJ_TestActivity) mContext).runOnUiThread(new Runnable() {
-            @Override
-            public void run() {
-                if (getGallery().getJTJCardModel() == 3) {
-                    initDataMessage3();
-                } else if (getGallery().getJTJCardModel() == 4) {
-                    initDataMessage3();
-                } else {
-                    initDataMessage();
-                }
-                EventBus.getDefault().post(new ExternTestMessageBean(0, mIndex));
-
-            }
-        });
+        ((JTJ_TestActivity) mContext).runOnUiThread(() -> onTestFinished(0));
     }
 
     private List<LineDataSet> setList = new ArrayList<>();
@@ -617,40 +567,6 @@ public class MyJTJ_TestView_External extends BaseJTJTestView implements SurfaceH
                     break;
             }
             //invalidate();
-        }
-        if (BuildConfig.DEBUG) {
-            /*new Thread(new Runnable() {
-                @Override
-                public void run() {
-                    try {
-                        Thread.sleep(1000);
-                        ((JTJTest_BX1Activity) mContext).runOnUiThread(new Runnable() {
-                            @Override
-                            public void run() {
-                                if (mViewHolder == null || mViewHolder.mChart == null) {
-                                    return;
-                                }
-                                clickStart = true;
-                                for (int i = 0; i < mBitmaps.size(); i++) {
-                                    mBitmaps.get(i).recycle();
-                                }
-                                if (!mViewHolder.mChart.isEmpty()) {
-                                    mViewHolder.mChart.clearValues();
-                                }
-                                mViewHolder.mChart.clear();
-                                mViewHolder.mChart.clearAnimation();
-                                mViewHolder.mChart.setBackground(null);
-                                mBitmaps.clear();
-                                lineData.clearValues();
-
-                            }
-                        });
-
-                    } catch (InterruptedException e) {
-                        e.printStackTrace();
-                    }
-                }
-            }).start();*/
         }
     }
 
@@ -756,30 +672,11 @@ public class MyJTJ_TestView_External extends BaseJTJTestView implements SurfaceH
         dialog.show();
     }
 
-    private List<Bitmap> mBitmaps = new ArrayList<>();
-
     @Override
     public void onReciverSuccess(Bitmap bitmap) {
-        //System.out.println("收到图片" + mIndex + "--" + clickStart);
-        if (mContext == null || ((JTJ_TestActivity) mContext).isFinishing()) {
-            LogUtils.d("收到图片,activity已经销毁");
-            return;
-        }
+        if (((JTJ_TestActivity) mContext).isFinishing()) return;
+        cardTest.onFrame(bitmap);
         setPicture(bitmap);
-        //LogUtils.d("收到");
-        if (clickStart) {
-            clickStart = false;
-
-            Bitmap copy = bitmap.copy(bitmap.getConfig(), true);
-            if (copy == null) {
-                ArmsUtils.snackbarText(mContext.getString(R.string.Image_copy_failed));
-                return;
-            }
-            mBitmaps.add(copy);
-            LogUtils.d("添加");
-            startTest();
-        }
-
     }
 
     private void setPicture(Bitmap bitmap) {
@@ -798,28 +695,20 @@ public class MyJTJ_TestView_External extends BaseJTJTestView implements SurfaceH
             return;
         }
         Canvas canvas = mSurfaceHolder.lockCanvas();
-        if (null != canvas) {
+        if (canvas == null) return;
+        Bitmap preview = null;
+        try {
             canvas.drawColor(Color.WHITE);
-            int height1 = canvas.getHeight();
-            int width1 = canvas.getWidth();
-            Bitmap bitmap1 = BitmapUtils.resizeBitmap(bitmap, width1, height1);
-            int height2 = bitmap1.getHeight();
-            int width2 = bitmap1.getWidth();
-            int left = (width1 - width2) / 2;
-            int top = (height1 - height2) / 2;
-            canvas.drawBitmap(bitmap1, left, top, null);
-            bitmap1.recycle();
-            bitmap1 = null;
-
+            int height = canvas.getHeight();
+            int width = canvas.getWidth();
+            preview = BitmapUtils.resizeBitmap(bitmap, width, height);
+            canvas.drawBitmap(preview, (width - preview.getWidth()) / 2,
+                    (height - preview.getHeight()) / 2, null);
+        } finally {
             mSurfaceHolder.unlockCanvasAndPost(canvas);
+            if (preview != null && preview != bitmap) preview.recycle();
         }
-        if (bitmap.isRecycled()) {
-            bitmap.recycle();
-            bitmap = null;
-        }
-        //LogUtils.d("setPicture");
     }
-
 
     @Override
     public void onTimer(int timer) {
@@ -828,9 +717,9 @@ public class MyJTJ_TestView_External extends BaseJTJTestView implements SurfaceH
 
     @Override
     public void onRefrish() {
-        LogUtils.d("onRefrish");
-
-        reFresh();
+        ((JTJ_TestActivity) mContext).runOnUiThread(() -> {
+            if (mViewHolder != null && !((JTJ_TestActivity) mContext).isFinishing()) reFresh();
+        });
     }
 
 
@@ -893,17 +782,12 @@ public class MyJTJ_TestView_External extends BaseJTJTestView implements SurfaceH
     @Override
     protected void onDetachedFromWindow() {
         mSurfaceHolder.removeCallback(this);
-        //getGallery().removeJTJResultReciverListener();
-        //mHandler.removeCallbacksAndMessages(null);
+        cardTest.release();
+        channel.removeJTJResultReciverListener();
         EventBus.getDefault().unregister(this);
         if (mBind != null) {
             mBind.unbind();
         }
-        for (int i = 0; i < mBitmaps.size(); i++) {
-            Bitmap bitmap = mBitmaps.get(i);
-            bitmap.recycle();
-        }
-        mBitmaps.clear();
         LogUtils.d("onDetachedFromWindow");
         if (!mViewHolder.mChart.isEmpty()) {
             mViewHolder.mChart.clearValues();

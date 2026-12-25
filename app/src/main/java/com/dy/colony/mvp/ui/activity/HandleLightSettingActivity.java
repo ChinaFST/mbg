@@ -69,6 +69,23 @@ public class HandleLightSettingActivity extends BaseActivity {
     /** 满亮度基准色（色盘取色或 RGB 拉满时的颜色），亮度滑条只缩放它的 RGB */
     private int mBaseColor = HandleLightController.DEFAULT_OK;
     private int mLastSentColor = Integer.MIN_VALUE;
+    private final HandleLightController.Callback mPreviewCallback = new HandleLightController.Callback() {
+        @Override
+        public void onSuccess() {
+            if (isCurrentPreview()) mTvStatus.setText(R.string.handle_light_preview_ok);
+        }
+
+        @Override
+        public void onFail(HandleLightController.LightError error) {
+            if (isCurrentPreview()) {
+                mTvStatus.setText(getString(R.string.handle_light_preview_fail, getString(error.messageRes)));
+            }
+        }
+    };
+
+    private boolean isCurrentPreview() {
+        return !isFinishing() && !isDestroyed() && mCurrentColor == mLastSentColor;
+    }
 
     @Override
     public void setupActivityComponent(@NonNull AppComponent appComponent) {
@@ -242,27 +259,12 @@ public class HandleLightSettingActivity extends BaseActivity {
     }
 
     private void sendLivePreview() {
+        if (isFinishing() || isDestroyed()) return;
         if (mCurrentColor == mLastSentColor && HandleLightController.isWaitingAck()) {
             return;
         }
         mLastSentColor = mCurrentColor;
-        HandleLightController.sendColor(mCurrentColor, new HandleLightController.Callback() {
-            @Override
-            public void onSuccess() {
-                if (isFinishing()) {
-                    return;
-                }
-                mTvStatus.setText(R.string.handle_light_preview_ok);
-            }
-
-            @Override
-            public void onFail(String reason) {
-                if (isFinishing()) {
-                    return;
-                }
-                mTvStatus.setText(getString(R.string.handle_light_preview_fail, reason));
-            }
-        });
+        HandleLightController.sendColor(mCurrentColor, mPreviewCallback);
     }
 
     private void updatePreview(int color) {
@@ -281,7 +283,8 @@ public class HandleLightSettingActivity extends BaseActivity {
     protected void onDestroy() {
         mHandler.removeCallbacks(mLiveSendRunnable);
         HandleLightController.saveColor(this, mCurrentState, mCurrentColor);
-        HandleLightController.cancelPending();
+        HandleLightController.cancelPending(mPreviewCallback);
+        if (!isChangingConfigurations()) HandleLightController.turnOff();
         super.onDestroy();
     }
 }

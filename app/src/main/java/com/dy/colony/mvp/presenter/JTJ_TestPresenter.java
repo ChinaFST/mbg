@@ -94,6 +94,7 @@ public class JTJ_TestPresenter extends BasePresenter<JTJ_TestContract.Model, JTJ
                 return;
             }
 
+            if (bean.getState() == 1) continue;
             CheckBox box = new CheckBox(view2.getContext());
 
             if (index == i) {

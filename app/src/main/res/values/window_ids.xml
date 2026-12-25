@@ -1,0 +1,3 @@
+<resources>
+    <item name="window_focus_listener" type="id" />
+</resources>

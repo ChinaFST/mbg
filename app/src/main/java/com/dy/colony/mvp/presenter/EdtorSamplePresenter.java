@@ -6,8 +6,8 @@ import android.content.DialogInterface;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
-import android.widget.Button;
-import android.widget.EditText;
+
+import androidx.appcompat.widget.Toolbar;
 
 import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
@@ -17,6 +17,7 @@ import com.blankj.utilcode.util.ScreenUtils;
 import com.chad.library.adapter.base.BaseQuickAdapter;
 import com.dy.colony.Constants;
 import com.dy.colony.R;
+import com.dy.colony.mvp.ui.widget.SearchBarController;
 import com.dy.colony.greendao.beans.FoodItemAndStandard;
 import com.dy.colony.mvp.model.entity.base.BaseSampleMessage;
 import com.dy.colony.mvp.ui.adapter.DialogChoseProjectAdapter;
@@ -27,6 +28,7 @@ import com.jess.arms.http.imageloader.ImageLoader;
 
 import io.reactivex.android.schedulers.AndroidSchedulers;
 import io.reactivex.schedulers.Schedulers;
+import io.reactivex.disposables.SerialDisposable;
 import me.jessyan.rxerrorhandler.core.RxErrorHandler;
 import me.jessyan.rxerrorhandler.handler.ErrorHandleSubscriber;
 import me.jessyan.rxerrorhandler.handler.RetryWithDelay;
@@ -129,16 +131,11 @@ public class EdtorSamplePresenter extends BasePresenter<EdtorSampleContract.Mode
         builder.show();
     }
 
-    boolean isSeach = false;
-
     public void makeDialogShowproject() {
-
-        AlertDialog.Builder builder = new AlertDialog.Builder(mRootView.getActivity());
-        //builder.setIcon(R.mipmap.ic);
-        builder.setTitle(R.string.place_choseproject);
+        androidx.appcompat.app.AlertDialog.Builder builder = new androidx.appcompat.app.AlertDialog.Builder(mRootView.getActivity());
         View view2 = View.inflate(mRootView.getActivity(), R.layout.dialog_choseproject_layout, null);
-        EditText keyword = (EditText) view2.findViewById(R.id.keyword);
-        Button btnseach = (Button) view2.findViewById(R.id.btn_seach);
+        Toolbar toolbar = view2.findViewById(R.id.seachlayout);
+        toolbar.inflateMenu(R.menu.search_menu);
         RecyclerView recyclerView = (RecyclerView) view2.findViewById(R.id.re_recyclerView);
         GridLayoutManager gridLayoutManager = new GridLayoutManager(mRootView.getActivity(), 1);
         ArmsUtils.configRecyclerView(recyclerView, gridLayoutManager);
@@ -147,85 +144,29 @@ public class EdtorSamplePresenter extends BasePresenter<EdtorSampleContract.Mode
         recyclerView.setAdapter(dialogChoseProjectAdapter);
 
 
-        mModel.loadLocaProject("")
-                .subscribeOn(Schedulers.io())
-                .retryWhen(new RetryWithDelay(2, 1))//遇到错误时重试,第一个参数为重试几次,第二个参数为重试的间隔
-                .doOnSubscribe(disposable -> {
-                    mRootView.showLoading();
-                }).subscribeOn(AndroidSchedulers.mainThread())
-                .doFinally(() -> {
-                    mRootView.hideLoading();
-                }).compose(RxLifecycleUtils.bindToLifecycle(mRootView))
+        androidx.appcompat.app.AlertDialog alertDialog = builder.setView(view2).create();
+        SerialDisposable query = new SerialDisposable();
+        SearchBarController.Listener load = keyword -> mModel.loadLocaProject(keyword)
+                .retryWhen(new RetryWithDelay(2, 1))
+                .compose(RxLifecycleUtils.bindToLifecycle(mRootView))
+                .doOnSubscribe(query::set)
                 .subscribe(new ErrorHandleSubscriber<List<String>>(mErrorHandler) {
                     @Override
                     public void onNext(List<String> messages) {
                         data.clear();
                         data.addAll(messages);
                         dialogChoseProjectAdapter.notifyDataSetChanged();
-
                     }
                 });
-
-        btnseach.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                if (isSeach) {
-                    isSeach = false;
-                    keyword.setText("");
-                    btnseach.setText(R.string.seach);
-                    mModel.loadLocaProject("")
-                            .subscribeOn(Schedulers.io())
-                            .retryWhen(new RetryWithDelay(2, 1))//遇到错误时重试,第一个参数为重试几次,第二个参数为重试的间隔
-                            .doOnSubscribe(disposable -> {
-                                mRootView.showLoading();
-                            }).subscribeOn(AndroidSchedulers.mainThread())
-                            .doFinally(() -> {
-                                mRootView.hideLoading();
-                            }).compose(RxLifecycleUtils.bindToLifecycle(mRootView))
-                            .subscribe(new ErrorHandleSubscriber<List<String>>(mErrorHandler) {
-                                @Override
-                                public void onNext(List<String> messages) {
-                                    data.clear();
-                                    data.addAll(messages);
-                                    dialogChoseProjectAdapter.notifyDataSetChanged();
-
-                                }
-                            });
-                } else {
-
-                    String s = keyword.getText().toString();
-                    if (s.isEmpty()) {
-                        ArmsUtils.snackbarText(mRootView.getActivity().getString(R.string.please_enter_keyword));
-                    } else {
-                        isSeach = true;
-                        mModel.loadLocaProject(s)
-                                .subscribeOn(Schedulers.io())
-                                .retryWhen(new RetryWithDelay(2, 1))//遇到错误时重试,第一个参数为重试几次,第二个参数为重试的间隔
-                                .doOnSubscribe(disposable -> {
-                                    mRootView.showLoading();
-                                }).subscribeOn(AndroidSchedulers.mainThread())
-                                .doFinally(() -> {
-                                    mRootView.hideLoading();
-                                }).compose(RxLifecycleUtils.bindToLifecycle(mRootView))
-                                .subscribe(new ErrorHandleSubscriber<List<String>>(mErrorHandler) {
-                                    @Override
-                                    public void onNext(List<String> messages) {
-                                        data.clear();
-                                        data.addAll(messages);
-                                        dialogChoseProjectAdapter.notifyDataSetChanged();
-
-                                    }
-                                });
-                        btnseach.setText(mRootView.getActivity().getString(R.string.cancel));
-                    }
-
-                }
-            }
+        SearchBarController search = new SearchBarController(toolbar,
+                toolbar.findViewById(R.id.toolbar_title), null, null, load);
+        search.bind(toolbar.getMenu().findItem(R.id.action_search));
+        search.bindBack(alertDialog);
+        alertDialog.setOnDismissListener(dialog -> {
+            search.release();
+            query.dispose();
         });
-
-
-        builder.setView(view2);
-        AlertDialog alertDialog = builder.create();
+        load.onSearch("");
         dialogChoseProjectAdapter.setOnItemClickListener(new BaseQuickAdapter.OnItemClickListener() {
             @Override
             public void onItemClick(BaseQuickAdapter adapter, View view, int position) {

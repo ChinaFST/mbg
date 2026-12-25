@@ -45,7 +45,8 @@ import com.dy.colony.mvp.contract.ChoseProjectContract;
 import com.dy.colony.mvp.presenter.ChoseProjectPresenter;
 
 import com.dy.colony.R;
-import com.miguelcatalan.materialsearchview.MaterialSearchView;
+import com.dy.colony.mvp.ui.widget.PageCountHint;
+import com.dy.colony.mvp.ui.widget.SearchBarController;
 
 import java.util.HashMap;
 import java.util.List;
@@ -81,19 +82,18 @@ public class ChoseProjectActivity extends BaseActivity<ChoseProjectPresenter> im
     List<BaseProjectMessage> mTestItemList;
     @Inject
     ChoseProjectMessageAdapter mAdapter;
+    @BindView(R.id.showpage)
+    TextView mShowpage;
     @BindView(R.id.cb_all)
     CheckBox mCbAll;
     @BindView(R.id.btn_determine)
     Button mBtnDetermine;
-    @BindView(R.id.search_view)
-    MaterialSearchView mSearchView;
+    private SearchBarController search;
     @BindView(R.id.toolbar_container)
     FrameLayout mToolbarContainer;
     private Map<Integer, CheckBox> mMap = new HashMap<>();
     private String mFrom;
     private int mIndex;
-    private boolean isSeaching;
-    private String keyWord;
 
    /* @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -126,9 +126,9 @@ public class ChoseProjectActivity extends BaseActivity<ChoseProjectPresenter> im
         initRecyclerView();
         initGallery();
         LogUtils.d(mFrom);
-        mPresenter.loadProject(mFrom);
-        mAdapter.setEmptyView(R.layout.recycle_empty_layout, (ViewGroup) mRecyclerView.getParent());
+        mAdapter.setEmptyView(R.layout.emptyview, (ViewGroup) mRecyclerView.getParent());
         mRecyclerView.setAdapter(mAdapter);
+        mRecyclerView.setItemAnimator(null);
         mAdapter.setOnItemClickListener(new BaseQuickAdapter.OnItemClickListener() {
             @Override
             public void onItemClick(BaseQuickAdapter adapter, View view, int position) {
@@ -146,7 +146,10 @@ public class ChoseProjectActivity extends BaseActivity<ChoseProjectPresenter> im
 
         initCheckBox();
 
-        initSearcchView();
+        search = new SearchBarController(mToolbar, mToolbarTitle, mToolbarBack, savedInstanceState, this::queryProjects);
+        search.bindBack(this);
+        PageCountHint.bind(mRecyclerView, mShowpage);
+        queryProjects(search.commitKeyword());
     }
 
     private void initRecyclerView() {
@@ -258,37 +261,14 @@ public class ChoseProjectActivity extends BaseActivity<ChoseProjectPresenter> im
 
     }
 
-    private void initSearcchView() {
-        mSearchView.setOnQueryTextListener(new MaterialSearchView.OnQueryTextListener() {
-            @Override
-            public boolean onQueryTextSubmit(String query) {
-                mPresenter.loadProject(mFrom, query);
-                isSeaching = true;
-                keyWord = query;
-                mToolbarTitle.setText(String.format(getString(R.string.seachresult), keyWord));
-                return false;
-            }
+    private void queryProjects(String keyword) {
+        if (keyword.isEmpty()) mPresenter.loadProject(mFrom);
+        else mPresenter.loadProject(mFrom, keyword);
+    }
 
-            @Override
-            public boolean onQueryTextChange(String newText) {
-                //Do some magic
-                LogUtils.d(newText);
-                return false;
-            }
-        });
-
-        mSearchView.setOnSearchViewListener(new MaterialSearchView.SearchViewListener() {
-            @Override
-            public void onSearchViewShown() {
-                mSearchView.setQuery(keyWord, false);
-            }
-
-            @Override
-            public void onSearchViewClosed() {
-                //Do some magic
-            }
-        });
-
+    @Override
+    public void showProjectCount(int count) {
+        mShowpage.setText(PageCountHint.format(this, count));
     }
 
     @Override
@@ -329,24 +309,19 @@ public class ChoseProjectActivity extends BaseActivity<ChoseProjectPresenter> im
         menuInflater.inflate(R.menu.search_menu, menu);
 
         MenuItem item = menu.findItem(R.id.action_search);
-        mSearchView.setMenuItem(item);
+        search.bind(item);
         return true;
     }
 
     @Override
-    public void onBackPressed() {
-        if (isSeaching) {
-            isSeaching = false;
-            keyWord = "";
-            mPresenter.loadProject(mFrom);
-            mToolbarTitle.setText(R.string.ChoseProjectActivity);
-        } else {
-            if (mSearchView.isSearchOpen()) {
-                mSearchView.closeSearch();
-            } else {
-                super.onBackPressed();
-            }
-        }
+    protected void onSaveInstanceState(@NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+        search.saveState(outState);
+    }
 
+    @Override
+    protected void onDestroy() {
+        search.release();
+        super.onDestroy();
     }
 }

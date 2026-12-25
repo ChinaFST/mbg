@@ -11,6 +11,7 @@ import com.apkfuns.logutils.LogUtils;
 import com.chad.library.adapter.base.BaseQuickAdapter;
 import com.chad.library.adapter.base.BaseViewHolder;
 import com.dy.colony.R;
+import com.dy.colony.app.utils.TestRecordDisplayUtils;
 import com.dy.colony.greendao.beans.Detection_Record_FGGD_NC;
 import com.dy.colony.mvp.ui.activity.TestRecordMessageActivity;
 
@@ -54,12 +55,7 @@ public class TestRecordAdapter extends BaseQuickAdapter<Detection_Record_FGGD_NC
         LogUtils.d(item);
         String test_project = item.getTest_project();
 
-        String moudle = item.getTest_Moudle();
-        helper.setText(R.id.testresult, item.getTestresult() + item.getCov_unit());
-        if (moudle.contains(mContext.getString(R.string.JTJ_TestMoudle_P))) {
-            helper.setText(R.id.testresult, item.getTestresult());
-        }
-
+        helper.setText(R.id.testresult, TestRecordDisplayUtils.result(mContext, item));
 
         if (item.getRetest() == 1) {
             helper.setVisible(R.id.retest_icn, true);
@@ -92,20 +88,8 @@ public class TestRecordAdapter extends BaseQuickAdapter<Detection_Record_FGGD_NC
                         mContext.startActivity(intent);
                     }
                 });
-        String decisionoutcome = item.getDecisionoutcome();
-
-
-        if (mContext.getString(R.string.ok).equals(decisionoutcome) || mContext.getString(R.string.yin).equals(decisionoutcome)) {
-            helper.setBackgroundRes(R.id.testresult_icn, R.drawable.ic_ok);
-        } else if (mContext.getString(R.string.ng).equals(decisionoutcome) || mContext.getString(R.string.yang).equals(decisionoutcome)) {
-            helper.setBackgroundRes(R.id.testresult_icn, R.drawable.ic_not_ok);
-        } else if (mContext.getString(R.string.keyi).equals(decisionoutcome)) {
-            helper.setBackgroundRes(R.id.testresult_icn, R.drawable.keyi);
-        } else {
-            //helper.setBackgroundRes(R.id.testresult_icn, R.drawable.keyi);
-            helper.getView(R.id.testresult_icn).setBackground(null);
-        }
-
+        helper.getView(R.id.testresult_icn).setBackgroundResource(
+                TestRecordDisplayUtils.decisionIcon(item.getDecisionoutcome()));
 
         helper.setVisible(R.id.updatamessage, false);
 

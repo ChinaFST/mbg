@@ -39,6 +39,7 @@
     <string name="home">首页</string>
     <string name="settings">设置</string>
     <string name="test_record">检测记录</string>
+    <string name="close_record_search">关闭搜索</string>
     <string name="conventional_food_safety">常规食品安全</string>
     <string name="start_test">分光</string>
     <string name="halal_verification">清真核查</string>
@@ -258,6 +259,7 @@
     <string name="parent_class_number_colon" translatable="false">父类编号：</string>
     <string name="testing_standards_colon" translatable="false">检测标准：</string>
     <string name="limit_value_colon" translatable="false">限量值：</string>
+    <string name="record_limit_value_colon">限量值：</string>
     <string name="update_date_colon" translatable="false">更新日期：</string>
     <string name="manually_add_colon" translatable="false">是否手动新增：</string>
     <string name="txt_yes" translatable="false">是</string>
@@ -432,5 +434,28 @@
     <string name="handle_light_brightness" translatable="false">亮度</string>
     <string name="handle_light_preview_ok" translatable="false">已同步到灯板</string>
     <string name="handle_light_preview_fail" translatable="false">同步失败：%1$s</string>
+    <string name="handle_light_serial_not_ready">串口未就绪</string>
+    <string name="handle_light_send_failed">下发失败</string>
+    <string name="handle_light_invalid_response">灯板应答异常</string>
+    <string name="handle_light_timeout">灯板无应答</string>
+    <string name="handle_light_cancelled">已取消</string>
+    <string name="language_setting">语言设置</string>
+    <string name="follow_system">跟随系统</string>
+    <string name="simplified_chinese">简体中文</string>
+    <string name="english">英文</string>
+    <string name="select_language">选择语言</string>
+    <string name="unknow_error">未知错误</string>
+    <string name="net_unavailable">网络不可用</string>
+    <string name="net_timeout">请求网络超时</string>
+    <string name="data_parse_error">数据解析错误</string>
+    <string name="server_error">服务器发生错误</string>
+    <string name="request_address_not_exist">请求地址不存在</string>
+    <string name="request_refused_by_server">请求被服务器拒绝</string>
+    <string name="request_redirected">请求被重定向到其他页面</string>
 
+    <string name="card_frame_timeout">等待相机画面超时，请重试</string>
+    <string name="card_test_failed">检测失败，请重试</string>
+    <string name="selection_empty">暂无数据</string>
+    <string name="selection_no_matches">未找到匹配的数据</string>
+    <string name="selection_load_failed">加载失败，请重试</string>
 </resources>

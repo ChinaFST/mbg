@@ -17,8 +17,10 @@ import com.dy.colony.R;
 import com.dy.colony.android_serialport_api.SerialControl;
 import com.dy.colony.android_serialport_api.SerialHelper;
 import com.dy.colony.app.utils.ByteUtils;
+import com.dy.colony.app.utils.CameraBackgroundLightController;
 import com.dy.colony.app.utils.DataUtils;
 import com.dy.colony.app.utils.DecimalFormatUtils;
+import com.dy.colony.app.utils.DetectionLightManager;
 import com.dy.colony.app.utils.FileUtils;
 import com.dy.colony.app.utils.HandleLightController;
 import com.dy.colony.greendao.DBHelper;
@@ -27,6 +29,7 @@ import com.dy.colony.greendao.beans.FGGDTestItem;
 import com.dy.colony.mvp.model.entity.base.BaseProjectMessage;
 import com.dy.colony.mvp.model.entity.base.GalleryBean;
 import com.dy.colony.mvp.model.entity.eventbus.FGTestMessageBean;
+import com.dy.colony.mvp.model.entity.eventbus.TestRecordChangedEvent;
 import com.dy.colony.serialport.listener.OnOpenSerialPortListener;
 import com.dy.colony.serialport.listener.OnSerialPortDataListener;
 import com.jess.arms.base.BaseService;
@@ -292,6 +295,7 @@ public class SerialDataService extends BaseService implements OnOpenSerialPortLi
                     switch (fggd_send_flag) {
                         case 0:
                             if (RUNFLAG_FGGD || RUNFLAG_FGGD_HASSTART) {
+                                HandleLightController.onSpectralRequest();
                                 mData_SerialControl.send(Constants.SPECTRAL_DATA_REQUEST_DY1000);//分光数据请求
                             }
                             fggd_send_flag++;
@@ -348,6 +352,8 @@ public class SerialDataService extends BaseService implements OnOpenSerialPortLi
                         }
                         int state = bean.getState();
                         if (state == 1 && remainingtime == 0 && bean.isCountedDown()) {
+                            long lightTask = bean.getDowhat() == 1
+                                    ? DetectionLightManager.FGGD.currentTask(bean.getGalleryNum()) : 0;
                             switch (method) {
                                 case "0": //抑制率法  检测项目自带限量值判断
                                     switch (bean.getDowhat()) {
@@ -381,6 +387,9 @@ public class SerialDataService extends BaseService implements OnOpenSerialPortLi
                                     bean.testFinished();
                                     getFGmethod4result(i);
                                     break;
+                            }
+                            if (lightTask != 0) {
+                                DetectionLightManager.FGGD.onResult(lightTask, bean, bean.getState() == 3);
                             }
                             bean.setCountedDown(false);
                             checkFGState();
@@ -438,7 +447,6 @@ public class SerialDataService extends BaseService implements OnOpenSerialPortLi
         if ("Infinity".equals(start_Absorbance + "") || "Infinity".equals(stop_Absorbance + "")) {
             ArmsUtils.snackbarText(getString(R.string.contro_erromessage1));
             detection_record_fggd_nc.setState(3);
-            notifyHandleLight(detection_record_fggd_nc);
             return;
         }
         double df_abs = 0; //吸光度差
@@ -455,7 +463,6 @@ public class SerialDataService extends BaseService implements OnOpenSerialPortLi
         if (controlValue == 0) {
             ArmsUtils.snackbarText(getString(R.string.lastcontrovalue));
             detection_record_fggd_nc.setState(3);
-            notifyHandleLight(detection_record_fggd_nc);
             return;
         }
         if (controlValue > df_abs) {
@@ -541,10 +548,9 @@ public class SerialDataService extends BaseService implements OnOpenSerialPortLi
 
         }
 
-        long insert = DBHelper.getDetection_Record_FGGD_NCDao(this).insert(detection_record_fggd_nc);
+        long insert = saveSampleRecord(detection_record_fggd_nc);
         //检测完成后的操作，自动打印，自动上传等
         //printAndUpload(detection_record_fggd_nc, insert);
-        notifyHandleLight(detection_record_fggd_nc);
 
     }
 
@@ -756,7 +762,6 @@ public class SerialDataService extends BaseService implements OnOpenSerialPortLi
         if ("Infinity".equals(stop_Absorbance + "")) {
             ArmsUtils.snackbarText(getString(R.string.absorbance_infinite_end));
             detection_record_fggd_nc.setState(3);
-            notifyHandleLight(detection_record_fggd_nc);
             return;
         }
         //稀释倍数
@@ -767,7 +772,6 @@ public class SerialDataService extends BaseService implements OnOpenSerialPortLi
         if (controlValue < 0) {
             ArmsUtils.snackbarText(getString(R.string.control_less_0));
             detection_record_fggd_nc.setState(3);
-            notifyHandleLight(detection_record_fggd_nc);
             return;
         }
         //吸光度差
@@ -786,7 +790,6 @@ public class SerialDataService extends BaseService implements OnOpenSerialPortLi
         } else {
             ArmsUtils.snackbarText(getString(R.string.absorbance_outside_range));
             detection_record_fggd_nc.setState(3);
-            notifyHandleLight(detection_record_fggd_nc);
             return;
         }
         testresult = testresult * jzha + jzhb;
@@ -904,10 +907,9 @@ public class SerialDataService extends BaseService implements OnOpenSerialPortLi
         //detection_record_fggd_nc.setDowhat(0);
         detection_record_fggd_nc.setTest_method(getString(R.string.mothod2));
 
-        long insert = DBHelper.getDetection_Record_FGGD_NCDao(this).insert(detection_record_fggd_nc);
+        long insert = saveSampleRecord(detection_record_fggd_nc);
         //检测完成后的操作，自动打印，自动上传等
         printAndUpload(insert);
-        notifyHandleLight(detection_record_fggd_nc);
 
 
     }
@@ -955,7 +957,6 @@ public class SerialDataService extends BaseService implements OnOpenSerialPortLi
         if ("Infinity".equals(start_Absorbance + "") || "Infinity".equals(stop_Absorbance + "")) {
             ArmsUtils.snackbarText(getString(R.string.contro_erromessage1));
             detection_record_fggd_nc.setState(3);
-            notifyHandleLight(detection_record_fggd_nc);
             return;
         }
         double df_abs = 0; //吸光度差
@@ -1020,12 +1021,21 @@ public class SerialDataService extends BaseService implements OnOpenSerialPortLi
         //detection_record_fggd_nc.setDowhat(0);
         detection_record_fggd_nc.setTest_method(getString(R.string.mothod3));
 
-        long insert = DBHelper.getDetection_Record_FGGD_NCDao(this).insert(detection_record_fggd_nc);
+        long insert = saveSampleRecord(detection_record_fggd_nc);
         //检测完成后的操作，自动打印，自动上传等
         printAndUpload(insert);
-        notifyHandleLight(detection_record_fggd_nc);
 
 
+    }
+
+    private long saveSampleRecord(Detection_Record_FGGD_NC record) {
+        long id = DBHelper.getDetection_Record_FGGD_NCDao(this).insert(record);
+        if (id != -1) TestRecordChangedEvent.post();
+        if (com.dy.colony.BuildConfig.DEBUG) {
+            LogUtils.d("分光样品保存 channel=" + record.getGalleryNum()
+                    + " method=" + record.getTest_method() + " id=" + id);
+        }
+        return id;
     }
 
     private void printAndUpload(long insert) {
@@ -1186,10 +1196,9 @@ public class SerialDataService extends BaseService implements OnOpenSerialPortLi
         detection_record_fggd_nc.setState(2);
         detection_record_fggd_nc.setTest_method(getString(R.string.mothod4));
 
-        long insert = DBHelper.getDetection_Record_FGGD_NCDao(this).insert(detection_record_fggd_nc);
+        long insert = saveSampleRecord(detection_record_fggd_nc);
         //检测完成后的操作，自动打印，自动上传等
         //printAndUpload(detection_record_fggd_nc, insert);
-        notifyHandleLight(detection_record_fggd_nc);
 
     }
 
@@ -1205,13 +1214,9 @@ public class SerialDataService extends BaseService implements OnOpenSerialPortLi
             ArmsUtils.snackbarText(Constants.NEW_DATA_SERIAPort + getString(R.string.failed_open));
         } else {
             HandleLightController.bindSerial(mData_SerialControl);
+            CameraBackgroundLightController.bindSerial(mData_SerialControl);
         }
 
-    }
-
-    /** 检测结束后按判定下发手柄灯效（含超时重试闭环） */
-    private void notifyHandleLight(Detection_Record_FGGD_NC nc) {
-        HandleLightController.applyByRecord(nc);
     }
 
     public class MyBinder extends Binder {

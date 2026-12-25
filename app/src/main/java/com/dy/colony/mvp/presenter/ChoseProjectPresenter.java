@@ -2,7 +2,8 @@ package com.dy.colony.mvp.presenter;
 
 import android.app.Application;
 
-import com.apkfuns.logutils.LogUtils;
+import com.dy.colony.R;
+import com.dy.colony.mvp.ui.widget.SelectionEmptyView;
 import com.dy.colony.mvp.model.entity.base.BaseProjectMessage;
 import com.dy.colony.mvp.ui.adapter.ChoseProjectMessageAdapter;
 import com.jess.arms.integration.AppManager;
@@ -10,7 +11,8 @@ import com.jess.arms.di.scope.ActivityScope;
 import com.jess.arms.mvp.BasePresenter;
 import com.jess.arms.http.imageloader.ImageLoader;
 
-import io.reactivex.android.schedulers.AndroidSchedulers;
+import io.reactivex.Observable;
+import io.reactivex.disposables.SerialDisposable;
 import io.reactivex.annotations.NonNull;
 import me.jessyan.rxerrorhandler.core.RxErrorHandler;
 import me.jessyan.rxerrorhandler.handler.ErrorHandleSubscriber;
@@ -39,6 +41,8 @@ public class ChoseProjectPresenter extends BasePresenter<ChoseProjectContract.Mo
     @Inject
     ChoseProjectMessageAdapter mAdapter;
 
+    private final SerialDisposable query = new SerialDisposable();
+
     @Inject
     public ChoseProjectPresenter(ChoseProjectContract.Model model, ChoseProjectContract.View rootView) {
         super(model, rootView);
@@ -46,6 +50,7 @@ public class ChoseProjectPresenter extends BasePresenter<ChoseProjectContract.Mo
 
     @Override
     public void onDestroy() {
+        query.dispose();
         super.onDestroy();
         this.mErrorHandler = null;
         this.mAppManager = null;
@@ -54,57 +59,34 @@ public class ChoseProjectPresenter extends BasePresenter<ChoseProjectContract.Mo
     }
 
     public void loadProject(String from, String... keyword) {
+        Observable<List<? extends BaseProjectMessage>> source;
         if ("fggd".equals(from)) {
-            loaFGGDItem(0, keyword);
+            source = mModel.loadFGGDitem(0, keyword);
         } else if ("jtj".equals(from)) {
-            loadJTJItem(2, keyword);
+            source = mModel.loadJTJitem(2, keyword);
         } else {
             ArmsUtils.snackbarText("参数错误");
             mRootView.killMyself();
+            return;
         }
-    }
-
-    private void loaFGGDItem(int i, String... keyword) {
-        mModel.loadFGGDitem(i, keyword)
-                .doOnSubscribe(disposable -> {
-                    mRootView.showLoading();
+        SelectionEmptyView.show(mAdapter, R.string.loading);
+        source.compose(RxLifecycleUtils.bindToLifecycle(mRootView))
+                .doOnError(error -> {
+                    mTestItemList.clear();
+                    SelectionEmptyView.show(mAdapter, R.string.selection_load_failed);
+                    mAdapter.notifyDataSetChanged();
+                    mRootView.showProjectCount(0);
                 })
-                .subscribeOn(AndroidSchedulers.mainThread())
-                .doFinally(() -> {
-                    mRootView.hideLoading();
-                })
-                .compose(RxLifecycleUtils.bindToLifecycle(mRootView))
-                .subscribe(new ErrorHandleSubscriber<List<?extends BaseProjectMessage>>(mErrorHandler) {
-                    @Override
-                    public void onNext(@NonNull List<?extends BaseProjectMessage> baseProjectMessages) {
-                        LogUtils.d(baseProjectMessages.size());
-                        mTestItemList.clear();
-                        mTestItemList.addAll(baseProjectMessages);
-                        mAdapter.notifyDataSetChanged();
-                    }
-                });
-
-    }
-
-    private void loadJTJItem(int i, String... keyword) {
-        mModel.loadJTJitem(i, keyword)
-                .doOnSubscribe(disposable -> {
-                    mRootView.showLoading();
-                })
-                .subscribeOn(AndroidSchedulers.mainThread())
-                .doFinally(() -> {
-                    mRootView.hideLoading();
-                })
-                .compose(RxLifecycleUtils.bindToLifecycle(mRootView))
+                .doOnSubscribe(query::set)
                 .subscribe(new ErrorHandleSubscriber<List<? extends BaseProjectMessage>>(mErrorHandler) {
                     @Override
-                    public void onNext(@NonNull List<? extends BaseProjectMessage> baseProjectMessages) {
+                    public void onNext(@NonNull List<? extends BaseProjectMessage> projects) {
                         mTestItemList.clear();
-                        mTestItemList.addAll(baseProjectMessages);
+                        mTestItemList.addAll(projects);
+                        SelectionEmptyView.completed(mAdapter, keyword.length > 0);
                         mAdapter.notifyDataSetChanged();
+                        mRootView.showProjectCount(projects.size());
                     }
                 });
-
-
     }
 }

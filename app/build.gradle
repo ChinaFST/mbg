@@ -112,6 +112,21 @@ android {
     ndkVersion "27.0.12077973"
 }
 
+// 仅为 x86_64 模拟器的图像回归测试打包本地 OpenCV，避免 ARM 指令转译。
+if (providers.gradleProperty("emulatorOpenCv").isPresent()) {
+    def testJni = tasks.register("prepareEmulatorOpenCv", Sync) {
+        into(layout.buildDirectory.dir("emulatorOpenCv"))
+        into("x86_64") {
+            from(rootProject.file("opencvsdk480/native/libs/x86_64/libopencv_java4.so"))
+            from(androidComponents.sdkComponents.sdkDirectory.map {
+                it.dir("ndk/${android.ndkVersion}").asFileTree.matching { include "toolchains/llvm/prebuilt/*/sysroot/usr/lib/x86_64-linux-android/libc++_shared.so" }.singleFile
+            })
+        }
+    }
+    android.sourceSets.androidTest.jniLibs.srcDir(layout.buildDirectory.dir("emulatorOpenCv"))
+    tasks.matching { it.name.endsWith("AndroidTestJniLibFolders") }.configureEach { dependsOn(testJni) }
+}
+
 tasks.withType(JavaCompile).configureEach {
     options.fork = true
     options.forkOptions.jvmArgs += [
@@ -176,7 +191,6 @@ dependencies {
     implementation 'org.eclipse.paho:org.eclipse.paho.client.mqttv3:1.1.0'
     implementation 'org.eclipse.paho:org.eclipse.paho.android.service:1.1.1'
     implementation rootProject.ext.dependencies["AndroidSerialPort"]
-    implementation 'com.blankj:utilcode:1.30.7'
     implementation 'com.github.warkiz.widget:indicatorseekbar:2.1.2'
     implementation project(':arms')
     implementation project(':opencvsdk480')
@@ -184,7 +198,7 @@ dependencies {
     implementation 'com.dingmouren.colorpicker:colorpicker:1.0.1'
     implementation 'com.github.getActivity:TitleBar:10.5'
     implementation 'com.github.getActivity:ShapeView:10.0'
-    implementation rootProject.ext.dependencies["materialsearchview"]
+    implementation rootProject.ext.dependencies["xxpermissions"]
     implementation rootProject.ext.dependencies["MPAndroidChart"]
     implementation rootProject.ext.dependencies["swipelayout"]
     implementation 'com.github.barteksc:android-pdf-viewer:2.8.2'

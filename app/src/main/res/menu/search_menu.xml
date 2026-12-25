@@ -6,7 +6,7 @@
         android:id="@+id/action_search"
         android:icon="@drawable/seach_icn"
         android:orderInCategory="100"
-        android:title="搜索"
+        android:title="@string/seach"
         app:showAsAction="always" />
 
 </menu>

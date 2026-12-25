@@ -13,7 +13,6 @@ import dmax.dialog.SpotsDialog;
 import com.dy.colony.R;
 import com.dy.colony.greendao.beans.Detection_Record_FGGD_NC;
 import com.dy.colony.mvp.contract.TestRecordContract;
-import com.dy.colony.mvp.contract.TestRecordNewContract;
 import com.dy.colony.mvp.model.TestRecordModel;
 import com.dy.colony.mvp.ui.adapter.TestRecordAdapter;
 import com.jess.arms.di.scope.FragmentScope;

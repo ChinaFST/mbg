@@ -54,6 +54,9 @@ import java.util.List;
  * Created by wangzhenxiong on 2019-11-08.
  */
 public class PictureToolUtils {
+    static {
+        OpenCvUtils.ensureLoaded();
+    }
     /**
      * opencv对比两张图片的相似度
      *

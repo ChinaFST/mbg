@@ -12,8 +12,8 @@ import com.dy.colony.app.WorkerThreadFactory;
 import com.dy.colony.app.service.UpLoadIntentService;
 import com.dy.colony.app.utils.BitmapUtils;
 import com.dy.colony.app.utils.DataUtils;
+import com.dy.colony.app.utils.DetectionLightManager;
 import com.dy.colony.app.utils.FileUtils;
-import com.dy.colony.app.utils.HandleLightController;
 import com.dy.colony.app.utils.NumberUtils;
 import com.dy.colony.app.utils.OpenCvUtils;
 import com.dy.colony.app.utils.PictureToolUtils;
@@ -32,6 +32,7 @@ import com.dy.colony.greendao.daos.JTJTestItemDao;
 import com.dy.colony.greendao.daos.Simple33Dao;
 import com.dy.colony.mvp.model.entity.JTJDataModel_P;
 import com.dy.colony.mvp.model.entity.ObjUserData;
+import com.dy.colony.mvp.model.entity.eventbus.TestRecordChangedEvent;
 import com.dy.colony.mvp.model.opencvDetector.CardType;
 import com.dy.colony.mvp.ui.widget.JTJDataModel_P_6270;
 import com.dy.colony.usbhelp.UsbReadWriteHelper;
@@ -62,7 +63,7 @@ public abstract class GalleryBean implements UsbReadWriteHelper.onUsbReciver {
     private boolean isCheck;
     private int galleryNum;
     private int JTJ_MAC = -2;//胶体金模块编号
-    private int state;//通道状态  0等待测试 1正在测试 2测试结束 3测试失败 4等待测试
+    private volatile int state;//通道状态  0等待测试 1正在测试 2测试结束 3测试失败 4等待测试
     private int dowhat; //样品1  对照2
     private boolean clearn = true;//清零标志位 需要清零设为true，在解析数据时会重新设置作为对照的ad值 ，默认为true，会设置一次
     private boolean projectChange = false;//清零标志位 需要清零设为true，在解析数据时会重新设置作为对照的ad值 ，默认为true，会设置一次
@@ -291,7 +292,7 @@ public abstract class GalleryBean implements UsbReadWriteHelper.onUsbReciver {
     }
 
 
-    protected WeakReference<onJTJResultRecive> mReciveWeakReference;
+    protected volatile WeakReference<onJTJResultRecive> mReciveWeakReference;
 
     public WeakReference<onJTJResultRecive> getmReciveWeakReference() {
         return mReciveWeakReference;
@@ -313,6 +314,7 @@ public abstract class GalleryBean implements UsbReadWriteHelper.onUsbReciver {
     public boolean checkState;
 
     public void cleanValue() {
+        DetectionLightManager.FGGD.onClear(galleryNum);
         setState(0);
         ((Detection_Record_FGGD_NC) this).setDecisionoutcome(null);
         ((Detection_Record_FGGD_NC) this).setTestresult(null);
@@ -361,6 +363,7 @@ public abstract class GalleryBean implements UsbReadWriteHelper.onUsbReciver {
     }
 
     public void cleanJTJNotJudgeState() {
+        DetectionLightManager.JTJ.onClear(galleryNum);
 
         //removeAll();
         state = 0;
@@ -419,12 +422,14 @@ public abstract class GalleryBean implements UsbReadWriteHelper.onUsbReciver {
             ((Detection_Record_FGGD_NC) this).setDecisionoutcome(null);
             ((Detection_Record_FGGD_NC) this).setSerialNumber(Constants.getFGGDSearinum());
             ((Detection_Record_FGGD_NC) this).setSysCode(UUID.randomUUID().toString());
+            DetectionLightManager.FGGD.onStart(galleryNum);
         }
 
         setRemainingtime(mProjectMessage.getYuretime() + mProjectMessage.getJiancetime());
     }
 
     public void stopFGGDTest() {
+        if (dowhat == 1) DetectionLightManager.FGGD.onCancel(galleryNum);
         LogUtils.d("分光光度停止" + (dowhat == 1 ? "样品" : "对照") + "试验");
         setState(0);
         setDowhat(0);
@@ -462,15 +467,10 @@ public abstract class GalleryBean implements UsbReadWriteHelper.onUsbReciver {
         //System.out.println("流水号===" + jtjSearinum + "---" + getGalleryNum());
         ((Detection_Record_FGGD_NC) this).setSerialNumber(jtjSearinum);
         ((Detection_Record_FGGD_NC) this).setSysCode(UUID.randomUUID().toString());
-        if (mReciveWeakReference != null) {
-            onJTJResultRecive recive = mReciveWeakReference.get();
-            if (recive != null) {
-                recive.onRefrish();
-            }
-
-        }
+        WeakReference<onJTJResultRecive> listener = mReciveWeakReference;
+        onJTJResultRecive receiver = listener == null ? null : listener.get();
+        if (receiver != null) receiver.onRefrish();
     }
-
 
     public void stopJTJTest() {
         setState(0);
@@ -680,6 +680,8 @@ public abstract class GalleryBean implements UsbReadWriteHelper.onUsbReciver {
 
     public void removeSampleMessage() {
         LogUtils.d("removeSampleMessage");
+        if ("1".equals(testmoudle)) DetectionLightManager.FGGD.onClear(galleryNum);
+        if ("2".equals(testmoudle)) DetectionLightManager.JTJ.onClear(galleryNum);
         mSampleMessage = null;
         if (!(this instanceof Detection_Record_FGGD_NC)) {
             LogUtils.d("RETURN");
@@ -1217,79 +1219,36 @@ public abstract class GalleryBean implements UsbReadWriteHelper.onUsbReciver {
 
     Map<Integer, double[]> hashMap_MultiCard = new HashMap<>();
 
-    public void checkData_External(List<Bitmap> bitmapList) {
-        setState(1);
-
-        Bitmap bitmap1 = bitmapList.get(0);
-
-        LogUtils.d(bitmap1.getWidth() + "  " + bitmap1.getHeight());
-
-        LogUtils.d("checkData_External");
-        LogUtils.d(getJTJCardModel());
-
-        List<Bitmap> bitmaps;
-
-
-        bitmaps = OpenCvUtils.getCardBitmap_External(bitmap1, CardType.ONE);
-        LogUtils.d("CardType.ONE--" + bitmaps.size());
-        if (bitmaps.size() != 1) {
-            saveErrorCard(bitmap1, 1, bitmaps.size());
-            ArmsUtils.snackbarText(StringUtils.getString(R.string.Card_recognition_error));
-            for (int i = 0; i < bitmaps.size(); i++) {
-                Bitmap b = bitmaps.get(i);
-                if (b != null && !b.isRecycled()) {
-                    b.recycle();
-                }
+    /** 输入帧由检测任务持有，本方法只释放识别生成的图片。 */
+    public boolean checkData_External(Bitmap input) {
+        List<Bitmap> cards = OpenCvUtils.getCardBitmap_External(input, CardType.ONE);
+        try {
+            if (cards.size() != 1) {
+                saveErrorCard(input, 1, cards.size());
+                return false;
             }
-            for (int i = 0; i < bitmapList.size(); i++) {
-                Bitmap b = bitmapList.get(i);
-                if (b != null && !b.isRecycled()) {
-                    b.recycle();
-                }
+
+            startJTJTest();
+            String filename = ((Detection_Record_FGGD_NC) this).getSysCode();
+            FileUtils.saveBitmaplevel1(input, filename);
+            hashMap_MultiCard.clear();
+            hashMap_userfuldata.clear();
+            Bitmap card = cards.get(0);
+            Bitmap scaled = BitmapUtils.resizeBitmap(card, card.getWidth() / 2, card.getHeight() / 2);
+            List<Float> userfuldata;
+            try {
+                userfuldata = new ArrayList<>(PictureToolUtils.bitmap2RGB_list_6270(scaled).get(3));
+            } finally {
+                if (scaled != card && !scaled.isRecycled()) scaled.recycle();
             }
-            setState(0);
-            bitmapList.clear();
-            // 卡识别失败也按错误灯效提示
-            HandleLightController.applyByRecord(null);
-            return;
-        }
-
-        //LogUtils.d("lyl--开始检测1");
-        startJTJTest();
-        String filename = ((Detection_Record_FGGD_NC) this).getSysCode();
-        FileUtils.saveBitmaplevel1(bitmap1, filename);
-        hashMap_MultiCard.clear();
-        hashMap_userfuldata.clear();
-        //LogUtils.d("checkData_External--"+bitmaps.size());
-        //LogUtils.d("lyl--开始检测1--" + bitmaps.size());
-        for (int i = 0; i < bitmaps.size(); i++) {
-            Bitmap bitmap = bitmaps.get(i);
-            int i1 = i + 1;
-
-            Bitmap bitmapuserful = BitmapUtils.resizeBitmap(bitmap, bitmap.getWidth() / 2, bitmap.getHeight() / 2);
-            List<List<Float>> lists = PictureToolUtils.bitmap2RGB_list_6270(bitmapuserful);
-            List<Float> userfuldata = new ArrayList<>();
-            userfuldata.addAll(lists.get(3));
-            for (int i2 = 0; i2 < lists.size(); i2++) {
-                lists.get(i2).clear();
-            }
-            lists.clear();
-            double[] data = getData_P_6270(userfuldata);
-            LogUtils.d(i1);
-            LogUtils.d(data);
-            hashMap_MultiCard.put(i1, data);
-            hashMap_userfuldata.put(i1, userfuldata);
-            FileUtils.saveBitmaplevel2(bitmap, filename + i1);
-        }
-        //LogUtils.d("lyl--开始检测2");
-        judgeAndSaveMultiCard(hashMap_MultiCard, filename, hashMap_userfuldata, 1);
-        //LogUtils.d("lyl--开始检测3");
-
-        //System.gc();
-        if (mReciveWeakReference != null) {
-            onJTJResultRecive recive = mReciveWeakReference.get();
-            if (recive != null) {
-                recive.onReciverSuccess(new ArrayList<List<Float>>(), new ArrayList<double[]>());
+            hashMap_MultiCard.put(1, getData_P_6270(userfuldata));
+            hashMap_userfuldata.put(1, userfuldata);
+            FileUtils.saveBitmaplevel2(card, filename + 1);
+            judgeAndSaveMultiCard(hashMap_MultiCard, filename, hashMap_userfuldata, 1);
+            return true;
+        } finally {
+            for (Bitmap card : cards) {
+                if (card != null && card != input && !card.isRecycled()) card.recycle();
             }
         }
     }
@@ -1458,9 +1417,7 @@ public abstract class GalleryBean implements UsbReadWriteHelper.onUsbReciver {
         detection_record_fggd_nc.setTest_Moudle(ArmsUtils.getString(MyAppLocation.myAppLocation, R.string.JTJ_TestMoudle_P));
         // 保存至数据库
         detection_record_fggd_nc.setId(null);//自增ID
-        //设置状态为检测完成 2
-        detection_record_fggd_nc.setState(2);
-        //detection_record_fggd_nc.setDowhat(0);
+        // 图片、曲线和记录均处理完后由通道任务统一结束占用。
         LogUtils.d(detection_record_fggd_nc);
         for (Integer integer : hashMap1.keySet()) {
             List<Float> floats = hashMap1.get(integer);
@@ -1483,7 +1440,6 @@ public abstract class GalleryBean implements UsbReadWriteHelper.onUsbReciver {
         }
 
 
-        HandleLightController.applyByRecord(detection_record_fggd_nc);
         printAndUpload(detection_record_fggd_nc);
     }
 
@@ -1492,6 +1448,7 @@ public abstract class GalleryBean implements UsbReadWriteHelper.onUsbReciver {
 
         //System.out.println("插入数据库流水号：" + detection_record_fggd_nc.getSerialNumber());
         long insert = detection_record_fggd_ncDao.insertOrReplace(detection_record_fggd_nc);
+        if (insert != -1) TestRecordChangedEvent.post();
 
         String task = detection_record_fggd_nc.getUnique_task();
         LogUtils.d(task);

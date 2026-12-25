@@ -3,8 +3,10 @@ package com.dy.colony.mvp.ui.activity;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ContentValues;
 import android.content.DialogInterface;
 import android.content.Intent;
+import android.database.sqlite.SQLiteDatabase;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
@@ -27,8 +29,8 @@ import androidx.annotation.StringRes;
 import androidx.appcompat.widget.Toolbar;
 
 import com.apkfuns.logutils.LogUtils;
-import com.blankj.utilcode.util.StringUtils;
 import com.dy.colony.R;
+import com.dy.colony.app.utils.TestRecordDisplayUtils;
 import com.dy.colony.app.utils.BitmapUtils;
 import com.dy.colony.app.utils.FileUtils;
 import com.dy.colony.app.utils.QRCodeUtils;
@@ -43,12 +45,14 @@ import com.dy.colony.greendao.beans.JTJPoint;
 import com.dy.colony.greendao.beans.JTJTestItem;
 import com.dy.colony.greendao.daos.Company_PointDao;
 import com.dy.colony.greendao.daos.Company_Point_UnitDao;
+import com.dy.colony.greendao.daos.Detection_Record_FGGD_NCDao;
 import com.dy.colony.greendao.daos.FGGDTestItemDao;
 import com.dy.colony.greendao.daos.FoodItemAndStandardDao;
 import com.dy.colony.greendao.daos.JTJPointDao;
 import com.dy.colony.greendao.daos.JTJTestItemDao;
 import com.dy.colony.mvp.contract.TestRecordMessageContract;
 import com.dy.colony.mvp.model.entity.base.BaseProjectMessage;
+import com.dy.colony.mvp.model.entity.eventbus.TestRecordChangedEvent;
 import com.dy.colony.mvp.presenter.TestRecordMessagePresenter;
 import com.github.barteksc.pdfviewer.PDFView;
 import com.github.mikephil.charting.charts.LineChart;
@@ -119,6 +123,7 @@ public class TestRecordMessageActivity extends BaseActivity<TestRecordMessagePre
     RadioButton mChartline;
     private Intent mIntent;
     private Detection_Record_FGGD_NC mData;
+    private String displayMethod;
     //private TextureMapView mMapView;
     private TextView mTextView_method;
     private TextView mTextView_project;
@@ -152,6 +157,7 @@ public class TestRecordMessageActivity extends BaseActivity<TestRecordMessagePre
 
     @Override
     public void initData(@Nullable Bundle savedInstanceState) {
+        setTitle(R.string.TestRecordMessageActivity);
         mTf = Typeface.createFromAsset(getActivity().getAssets(), "OpenSans-Bold.ttf");
         mIntent = getIntent();
         if (mIntent == null) {
@@ -169,7 +175,7 @@ public class TestRecordMessageActivity extends BaseActivity<TestRecordMessagePre
             ArmsUtils.snackbarText(getString(R.string.parerror));
         }
         String moudle = mData.getTest_Moudle();
-        if (moudle.equals(getString(R.string.JTJ_TestMoudle_P))) {
+        if (TestRecordDisplayUtils.isColloidalGold(moudle)) {
             mChartline.setVisibility(View.VISIBLE);
             mJTJPointDao = DBHelper.getJTJPointDao(getActivity());
 
@@ -193,6 +199,8 @@ public class TestRecordMessageActivity extends BaseActivity<TestRecordMessagePre
                 View view = View.inflate(getActivity(), R.layout.change_result_layout, null);
                 EditText result = (EditText) view.findViewById(R.id.result);
                 EditText judgment = (EditText) view.findViewById(R.id.judgment);
+                result.setText(mData.getTestresult());
+                judgment.setText(mData.getDecisionoutcome());
                 AlertDialog.Builder dialog = new AlertDialog.Builder(getActivity());
 
                 dialog.setTitle(R.string.enter_test_value);
@@ -202,13 +210,7 @@ public class TestRecordMessageActivity extends BaseActivity<TestRecordMessagePre
                     @Override
                     public void onClick(DialogInterface dialog, int which) {
 
-                        String testresult = result.getText().toString();
-                        String decisionoutcome = judgment.getText().toString();
-                        mData.setTestresult(testresult);
-                        mData.setDecisionoutcome(decisionoutcome);
-                        DBHelper.getDetection_Record_FGGD_NCDao(getActivity()).insertOrReplace(mData);
-                        mTextView_TestResult = null;
-                        creatQrcodeView();
+                        saveResult(result.getText().toString(), judgment.getText().toString());
                     }
                 });
                 dialog.setNegativeButton(R.string.cancel, new DialogInterface.OnClickListener() {
@@ -275,26 +277,39 @@ public class TestRecordMessageActivity extends BaseActivity<TestRecordMessagePre
         }
     }
 
+    private void saveResult(String result, String decision) {
+        // 只更新编辑过的列，避免整行回写时把历史方法编码转换成当前语言。
+        boolean resultChanged = !result.equals(mData.getTestresult());
+        boolean decisionChanged = !decision.equals(mData.getDecisionoutcome());
+        if (!resultChanged && !decisionChanged) return;
+        ContentValues changes = new ContentValues();
+        if (resultChanged) changes.put(Detection_Record_FGGD_NCDao.Properties.Testresult.columnName, result);
+        if (decisionChanged) changes.put(Detection_Record_FGGD_NCDao.Properties.Decisionoutcome.columnName, decision);
+        Detection_Record_FGGD_NCDao dao = DBHelper.getDetection_Record_FGGD_NCDao(this);
+        SQLiteDatabase database = (SQLiteDatabase) dao.getDatabase().getRawDatabase();
+        if (database.update(Detection_Record_FGGD_NCDao.TABLENAME, changes,
+                Detection_Record_FGGD_NCDao.Properties.Id.columnName + " = ?",
+                new String[]{String.valueOf(mData.getId())}) != 1) {
+            ArmsUtils.snackbarText(getString(R.string.query_fail));
+            return;
+        }
+        if (resultChanged) mData.setTestresult(result);
+        if (decisionChanged) mData.setDecisionoutcome(decision);
+        mTestresult.setText(appendStr(R.string.testresult, TestRecordDisplayUtils.result(this, mData)));
+        mTextView_TestResult = null;
+        mQrcodeView = null;
+        mTextView_Qrcode = null;
+        if (mQrcode.isChecked()) setQrcode();
+        else if (mTestresult.isChecked()) setTestResult();
+        TestRecordChangedEvent.post();
+    }
+
     private void setTextMessage() {
         mSamplename.setText(appendStr(R.string.samplename, mData.getSamplename()));
         mTestproject.setText(appendStr(R.string.testproject, mData.getTest_project()));
-        String method = mData.getTest_method();
-        if ("0".equals(method)) {
-            mTestmethod.setText(R.string.print_mothed1);
-        } else if ("1".equals(method)) {
-            mTestmethod.setText(R.string.print_mothed2);
-        } else if ("2".equals(method)) {
-            mTestmethod.setText(R.string.print_mothed3);
-        } else if ("3".equals(method)) {
-            mTestmethod.setText(R.string.print_mothed4);
-        } else {
-            if (StringUtils.isEmpty(method)) {
-                getTestMethod();
-            } else {
-                mTestmethod.setText(appendStr(R.string.method, method));
-            }
-        }
-        mTestresult.setText(appendStr(R.string.testresult, mData.getTestresult()));
+        displayMethod = getTestMethod();
+        mTestmethod.setText(appendStr(R.string.method, displayMethod));
+        mTestresult.setText(appendStr(R.string.testresult, TestRecordDisplayUtils.result(this, mData)));
         mTeststandnum.setText(appendStr(R.string.judgment_criteria, mData.getStand_num()));
         mInspectedunit.setText(appendStr(R.string.inspectedunit, mData.getProsecutedunits()));
         mTestsite.setText(appendStr(R.string.testplace, mData.getTestsite()));
@@ -307,26 +322,15 @@ public class TestRecordMessageActivity extends BaseActivity<TestRecordMessagePre
         return string + "：" + content;
     }
 
-    private void getTestMethod() {
-        String testproject = mData.getUnique_testproject();
-        String moudle = mData.getTest_Moudle();
-        String tag = mData.getPlatform_tag();
-        String value = "";
-
-        if (moudle.equals(ArmsUtils.getString(getActivity(), R.string.FGGD_TestMoudle))) {
-            List<FGGDTestItem> list = DBHelper.getFGGDTestItemDao(getActivity()).queryBuilder().where(FGGDTestItemDao.Properties.Unique_testproject.eq(testproject)).list();
-            if (list.size() == 0) {
-                value = getString(R.string.query_fail);
-            } else {
-                FGGDTestItem item = list.get(0);
-                value = item.getUseMethod();
-            }
-
+    private String getTestMethod() {
+        String method = mData.getTest_method();
+        if (method.isEmpty() && TestRecordDisplayUtils.isSpectrophotometry(mData.getTest_Moudle())) {
+            List<FGGDTestItem> items = DBHelper.getFGGDTestItemDao(this).queryBuilder()
+                    .where(FGGDTestItemDao.Properties.Unique_testproject.eq(mData.getUnique_testproject())).list();
+            if (items.isEmpty()) return getString(R.string.query_fail);
+            method = items.get(0).getMethod();
         }
-
-
-        mTestmethod.setText(appendStr(R.string.method, value));
-
+        return TestRecordDisplayUtils.method(this, method);
     }
 
     @SuppressLint("SetTextI18n")
@@ -569,33 +573,12 @@ public class TestRecordMessageActivity extends BaseActivity<TestRecordMessagePre
         mTextView_TestResult.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         mTextView_TestResult.setTextColor(Color.BLACK);
         mTextView_TestResult.setWidth(RelativeLayout.LayoutParams.WRAP_CONTENT);
-        String value;
-
-        String testresult = mData.getTestresult();
-        String cov = mData.getCov();
-        String unit = mData.getCov_unit();
-        String symbol = mData.getSymbol();
-        String decisionoutcome = mData.getDecisionoutcome();
-        double dilutionratio = mData.getDilutionratio();
-        double everyresponse = mData.getEveryresponse();
-        String controlvalue = mData.getControlvalue();
-        String s = "";
-        String s1 = "";
-        String s2 = "";
-
-        s = (symbol) + (cov) + (unit);
-        s1 = testresult;
-
-
-        s2 = decisionoutcome;
-
-
-        value = getString(R.string.testresult) + "：" + s1 + "\r\n" +
-                getString(R.string.limitvalue) + "：" + s + "\r\n" +
-                getString(R.string.jujerment) + "：" + s2 + "\r\n" +
-                getString(R.string.dilution_factor) + dilutionratio + "\r\n" +
-                getString(R.string.number_reaction_drops) + everyresponse + "\r\n" +
-                getString(R.string.controlvalue) + controlvalue;
+        String value = getString(R.string.test_result_colon) + TestRecordDisplayUtils.result(this, mData) + "\r\n"
+                + getString(R.string.record_limit_value_colon) + mData.getSymbol() + mData.getCov() + mData.getCov_unit() + "\r\n"
+                + getString(R.string.judgment_result_colon) + TestRecordDisplayUtils.decision(this, mData.getDecisionoutcome()) + "\r\n"
+                + getString(R.string.dilution_factor) + mData.getDilutionratio() + "\r\n"
+                + getString(R.string.number_reaction_drops) + mData.getEveryresponse() + "\r\n"
+                + getString(R.string.controlvalue) + mData.getControlvalue();
         mTextView_TestResult.setText(value);
     }
 
@@ -606,17 +589,15 @@ public class TestRecordMessageActivity extends BaseActivity<TestRecordMessagePre
         mTextView_method.setWidth(RelativeLayout.LayoutParams.WRAP_CONTENT);
         String testproject = mData.getUnique_testproject();
         String moudle = mData.getTest_Moudle();
-        String tag = mData.getPlatform_tag();
-        String value = "";
-        BaseProjectMessage item;
+        String value = displayMethod;
 
-        if (moudle.equals(ArmsUtils.getString(getActivity(), R.string.FGGD_TestMoudle))) {
+        if (TestRecordDisplayUtils.isSpectrophotometry(moudle)) {
             List<FGGDTestItem> list = DBHelper.getFGGDTestItemDao(getActivity()).queryBuilder().where(FGGDTestItemDao.Properties.Unique_testproject.eq(testproject)).list();
             if (list.size() == 0) {
                 value = getString(R.string.query_fail);
             } else {
-                item = list.get(0);
-                value = item.toMyStringMethod();
+                String details = list.get(0).toMyStringMethod();
+                if (details != null) value = details;
             }
 
         }
@@ -636,7 +617,7 @@ public class TestRecordMessageActivity extends BaseActivity<TestRecordMessagePre
         String value = null;
         BaseProjectMessage item;
 
-        if (moudle.equals(ArmsUtils.getString(getActivity(), R.string.JTJ_TestMoudle_P))) {
+        if (TestRecordDisplayUtils.isColloidalGold(moudle)) {
             List<JTJTestItem> list = DBHelper.getJTJTestItemDao(getActivity()).queryBuilder().where(JTJTestItemDao.Properties.Unique_testproject.eq(testproject)).list();
             if (list.size() == 0) {
                 value = getString(R.string.query_fail);
@@ -645,13 +626,16 @@ public class TestRecordMessageActivity extends BaseActivity<TestRecordMessagePre
                 value = item.toMyStringProject();
             }
 
-        } else if (moudle.equals(ArmsUtils.getString(getActivity(), R.string.FGGD_TestMoudle))) {
+        } else if (TestRecordDisplayUtils.isSpectrophotometry(moudle)) {
             List<FGGDTestItem> list = DBHelper.getFGGDTestItemDao(getActivity()).queryBuilder().where(FGGDTestItemDao.Properties.Unique_testproject.eq(testproject)).list();
             if (list.size() == 0) {
                 value = getString(R.string.query_fail);
             } else {
-                item = list.get(0);
-                value = item.toMyStringProject();
+                FGGDTestItem project = list.get(0);
+                value = project.getProject_name() + "\r\n"
+                        + getString(R.string.project_unique_id) + project.getUnique_testproject() + "\r\n"
+                        + getString(R.string.ed_waves) + project.getWavelength() + "\r\n"
+                        + getString(R.string.test_method_colon) + TestRecordDisplayUtils.method(this, project.getMethod());
             }
 
         }
@@ -671,7 +655,7 @@ public class TestRecordMessageActivity extends BaseActivity<TestRecordMessagePre
         }
         LogUtils.d(mData);
 
-        if (mData.getTest_moudle().contains(getString(R.string.JTJ_TestMoudle_P))) {
+        if (TestRecordDisplayUtils.isColloidalGold(mData.getTest_Moudle())) {
             List<Bitmap> list = new ArrayList<>();
             list.add(bitmap);
             Bitmap bitmap0 = FileUtils.getBitmapByUUID_LEVEL2(mData.getSysCode());
@@ -712,7 +696,7 @@ public class TestRecordMessageActivity extends BaseActivity<TestRecordMessagePre
         mLineChart.setLayoutParams(new LinearLayout.LayoutParams(RelativeLayout.LayoutParams.MATCH_PARENT, RelativeLayout.LayoutParams.MATCH_PARENT));
         mLineChart.setMinimumHeight(200);
 
-        if (mData.getTest_moudle().contains(getString(R.string.JTJ_TestMoudle_P))) {
+        if (TestRecordDisplayUtils.isColloidalGold(mData.getTest_Moudle())) {
             List<List<Float>> listArrayList = new ArrayList<>();
             for (int j = -1; j < 6; j++) {
                 List<JTJPoint> list;
@@ -927,7 +911,7 @@ public class TestRecordMessageActivity extends BaseActivity<TestRecordMessagePre
         Bitmap bitmap1 = QRCodeUtils.addLogo(bitmap, bmp);
         mQrcodeView.setImageBitmap(bitmap1);
         mTextView_Qrcode = new TextView(getActivity());
-        mTextView_Qrcode.setText(content);
+        mTextView_Qrcode.setText(mData.toDisplayString(this, displayMethod));
         mTextView_Qrcode.setWidth(RelativeLayout.LayoutParams.WRAP_CONTENT);
         mTextView_Qrcode.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         //mMapView.setGravity(Gravity.CENTER);

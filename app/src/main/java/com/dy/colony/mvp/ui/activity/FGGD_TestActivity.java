@@ -31,6 +31,7 @@ import com.apkfuns.logutils.LogUtils;
 import com.chad.library.adapter.base.BaseQuickAdapter;
 import com.dy.colony.MyAppLocation;
 import com.dy.colony.R;
+import com.dy.colony.app.utils.DetectionLightManager;
 import com.dy.colony.di.component.DaggerFGGD_TestComponent;
 import com.dy.colony.greendao.beans.Detection_Record_FGGD_NC;
 import com.dy.colony.greendao.beans.FGGDTestItem;
@@ -131,8 +132,6 @@ public class FGGD_TestActivity extends BaseActivity<FGGD_TestPresenter> implemen
 
     @BindView(R.id.btn_adjust)
     Button mBtnAdjust;
-    @BindView(R.id.btn_query)
-    Button mBtnQuery;
     @BindView(R.id.linearLayout5)
     LinearLayout mLinearLayout5;
 
@@ -204,6 +203,7 @@ public class FGGD_TestActivity extends BaseActivity<FGGD_TestPresenter> implemen
 
     @Override
     public void initData(@Nullable Bundle savedInstanceState) {
+        DetectionLightManager.FGGD.onEnter();
         initRecyclerView();
 
         if (mFGGDGalleryBeanList.size() != 0) {
@@ -215,7 +215,8 @@ public class FGGD_TestActivity extends BaseActivity<FGGD_TestPresenter> implemen
             @Override
             public boolean onLongClick(View v) {
                 mPresenter.longCleanValue();
-                return false;
+                mAdapter.notifyDataSetChanged();
+                return true;
             }
         });
 
@@ -348,7 +349,7 @@ public class FGGD_TestActivity extends BaseActivity<FGGD_TestPresenter> implemen
     }
 
 
-    @OnClick({R.id.btn_adjust, R.id.btn_clear, R.id.btn_sampletest, R.id.btn_controtest,  R.id.btn_query, R.id.btn_change_di_dro})
+    @OnClick({R.id.btn_adjust, R.id.btn_clear, R.id.btn_sampletest, R.id.btn_controtest,  R.id.iv_record, R.id.btn_change_di_dro})
     public void onClick(View view) {
         switch (view.getId()) {
             case R.id.btn_adjust:
@@ -365,7 +366,7 @@ public class FGGD_TestActivity extends BaseActivity<FGGD_TestPresenter> implemen
                 mPresenter.controlTest();
                 break;
 
-            case R.id.btn_query:
+            case R.id.iv_record:
                 startActivity(new Intent(getActivity(), TestRecordNewActivity.class));
                 break;
             case R.id.btn_change_di_dro:
@@ -470,6 +471,12 @@ public class FGGD_TestActivity extends BaseActivity<FGGD_TestPresenter> implemen
         super.onPause();
         MyAppLocation.myAppLocation.mSerialDataService.stopsFGGDSendthread();
         LogUtils.d("分光暂停");
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (!isChangingConfigurations()) DetectionLightManager.FGGD.onExit();
+        super.onDestroy();
     }
 
     @Override

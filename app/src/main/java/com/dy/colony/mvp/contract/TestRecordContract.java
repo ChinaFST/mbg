@@ -25,7 +25,7 @@ public interface TestRecordContract {
 
         void hindAlertDialog();
 
-        void setShowPgeText(String s);
+        void setRecordCount(long count);
 
         void sethasLoadedAllItemsfase();
 

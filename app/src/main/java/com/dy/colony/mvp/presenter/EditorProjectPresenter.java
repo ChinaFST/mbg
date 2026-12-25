@@ -13,6 +13,7 @@ import com.dy.colony.R;
 import com.dy.colony.app.utils.FileIOUtils;
 import com.dy.colony.app.utils.JxlUtils;
 import com.dy.colony.mvp.model.entity.OutMoudle;
+import com.dy.colony.mvp.model.entity.base.BaseProjectMessage;
 import com.dy.colony.mvp.model.entity.UpdateFileMessage;
 import com.jess.arms.di.component.AppComponent;
 import com.jess.arms.integration.AppManager;
@@ -26,6 +27,7 @@ import io.reactivex.ObservableOnSubscribe;
 import io.reactivex.android.schedulers.AndroidSchedulers;
 import io.reactivex.annotations.NonNull;
 import io.reactivex.schedulers.Schedulers;
+import io.reactivex.disposables.SerialDisposable;
 import me.jessyan.retrofiturlmanager.RetrofitUrlManager;
 import me.jessyan.rxerrorhandler.core.RxErrorHandler;
 import me.jessyan.rxerrorhandler.handler.ErrorHandleSubscriber;
@@ -58,6 +60,8 @@ public class EditorProjectPresenter extends BasePresenter<EditorProjectContract.
     @Inject
     AlertDialog.Builder mAlertDialog;
 
+    private final SerialDisposable projectQuery = new SerialDisposable();
+
     @Inject
     public EditorProjectPresenter(EditorProjectContract.Model model, EditorProjectContract.View rootView) {
         super(model, rootView);
@@ -65,6 +69,7 @@ public class EditorProjectPresenter extends BasePresenter<EditorProjectContract.
 
     @Override
     public void onDestroy() {
+        projectQuery.dispose();
         super.onDestroy();
         this.mErrorHandler = null;
         this.mAppManager = null;
@@ -74,6 +79,20 @@ public class EditorProjectPresenter extends BasePresenter<EditorProjectContract.
 
 
 
+
+    public void loadProjects(String from, String keyword) {
+        mModel.getProjects(from, keyword)
+                .subscribeOn(Schedulers.io())
+                .observeOn(AndroidSchedulers.mainThread())
+                .compose(RxLifecycleUtils.bindToLifecycle(mRootView))
+                .doOnSubscribe(projectQuery::set)
+                .subscribe(new ErrorHandleSubscriber<List<? extends BaseProjectMessage>>(mErrorHandler) {
+                    @Override
+                    public void onNext(List<? extends BaseProjectMessage> projects) {
+                        mRootView.showProjects(projects);
+                    }
+                });
+    }
 
     public void inPutFGGDItem(List<String> list, boolean b) {
         JxlUtils.inToXlsFggd(list, b)

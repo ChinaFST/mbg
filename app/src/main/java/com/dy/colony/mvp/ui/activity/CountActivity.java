@@ -113,7 +113,7 @@ public class CountActivity extends BaseActivity<CountPresenter> implements Count
     @BindView(R.id.btn_color)
     Button mBtnColor;
     private Bitmap photo;
-    Mat mat = new Mat();
+    Mat mat;
 
     private SurfaceHolder mSurfaceHolder01, mSurfaceHolder02, mSurfaceHolder03, mSurfaceHolder04, mSurfaceHolder05, mSurfaceHolder06, mSurfaceHolder07, mSurfaceHolder08, mSurfaceHolder09, mSurfaceHolder10, mSurfaceHolder11, mSurfaceHolder12, mSurfaceHolder13, mSurfaceHolder14, mSurfaceHolder15, mSurfaceHolder16;
     private int mSurfaceviewState01, mSurfaceviewState02, mSurfaceviewState03, mSurfaceviewState04, mSurfaceviewState05, mSurfaceviewState06, mSurfaceviewState07, mSurfaceviewState08, mSurfaceviewState09, mSurfaceviewState10, mSurfaceviewState11, mSurfaceviewState12, mSurfaceviewState13, mSurfaceviewState14, mSurfaceviewState15, mSurfaceviewState16;
@@ -131,6 +131,8 @@ public class CountActivity extends BaseActivity<CountPresenter> implements Count
 
     @Override
     public int initView(@Nullable Bundle savedInstanceState) {
+        OpenCvUtils.ensureLoaded();
+        mat = new Mat();
         return R.layout.activity_count; //如果你不需要框架帮你设置 setContentView(id) 需要自行设置,请返回 0
 
     }

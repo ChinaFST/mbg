@@ -6,6 +6,7 @@ import com.apkfuns.logutils.LogUtils;
 import com.dy.colony.MyAppLocation;
 import com.dy.colony.app.service.SerialDataService;
 import com.dy.colony.app.utils.ByteUtils;
+import com.dy.colony.app.utils.CameraBackgroundLightController;
 import com.dy.colony.app.utils.HandleLightController;
 import com.jess.arms.utils.ArmsUtils;
 
@@ -15,6 +16,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.UnsupportedEncodingException;
 import java.security.InvalidParameterException;
+import java.util.Arrays;
 
 
 public abstract class SerialHelper {
@@ -22,6 +24,7 @@ public abstract class SerialHelper {
     private OnGSNCDataReceiveListener onGSNCDataReceiveListener = null;
     private OnGSNCTEMPDataReceiveListener onGSNCTEMPDataReceiveListener = null;
     private OnRgbLightResponseListener onRgbLightResponseListener = null;
+    private OnCameraLightResponseListener onCameraLightResponseListener = null;
 
     private SerialPort mSerialPort;
     private OutputStream mOutputStream;
@@ -135,9 +138,10 @@ public abstract class SerialHelper {
                     continue;
                 }
 
-                // 原逻辑：非检测不读串口。手柄灯试亮/下发也要收 0x17，等待应答时必须读。
+                // 非检测期间仅在等待灯效响应时读串口。
                 boolean detectionRunning = service.RUNFLAG_FGGD || service.RUNFLAG_FGGD_HASSTART;
-                if (!detectionRunning && !HandleLightController.isWaitingAck()) {
+                if (!detectionRunning && !HandleLightController.isWaitingAck()
+                        && !CameraBackgroundLightController.isWaitingAck()) {
                     continue;
                 }
 
@@ -157,6 +161,10 @@ public abstract class SerialHelper {
                     size = mInputStream.read(buffer);
 
                     if (size > 0) {
+                        if (size > 1 && (buffer[1] & 0xFF) == 0x15) {
+                            LogUtils.d("摄像头背景灯0x15原始响应 size=" + size + " data="
+                                    + ByteUtils.byte2HexStr2(Arrays.copyOf(buffer, size)));
+                        }
 
                         switch (buffer[1]) {
                             case 03:
@@ -214,6 +222,11 @@ public abstract class SerialHelper {
                             case 0x17:
                                 if (null != onRgbLightResponseListener) {
                                     onRgbLightResponseListener.onDataReceive(buffer, size);
+                                }
+                                break;
+                            case 0x15:
+                                if (null != onCameraLightResponseListener) {
+                                    onCameraLightResponseListener.onDataReceive(buffer, size);
                                 }
                                 break;
                         }
@@ -379,5 +392,13 @@ public abstract class SerialHelper {
 
     public void setOnRgbLightResponseListener(OnRgbLightResponseListener listener) {
         onRgbLightResponseListener = listener;
+    }
+
+    public interface OnCameraLightResponseListener {
+        void onDataReceive(byte[] buffer, int size);
+    }
+
+    public void setOnCameraLightResponseListener(OnCameraLightResponseListener listener) {
+        onCameraLightResponseListener = listener;
     }
 }

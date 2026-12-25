@@ -1,12 +1,9 @@
 package com.dy.colony.mvp.contract;
 
-import android.app.Activity;
-
 import com.dy.colony.greendao.beans.FoodItemAndStandard;
 import com.dy.colony.mvp.model.entity.OutMoudle;
 import com.dy.colony.mvp.model.entity.UpdateFileMessage;
 import com.dy.colony.mvp.model.entity.base.BaseSampleMessage;
-import com.jess.arms.mvp.IView;
 import com.jess.arms.mvp.IModel;
 
 import org.greenrobot.greendao.query.QueryBuilder;
@@ -18,22 +15,10 @@ import io.reactivex.Observable;
 
 public interface SampleMessageContract {
     //对于经常使用的关于UI的方法可以定义到IView中,如显示隐藏进度条,和显示文字消息
-    interface View extends IView {
-        Activity getActivity();
-
-        void startLoadMore();
-
-        void endLoadMore();
-
+    interface View extends SampleListView {
         void showAlertDialog();
 
         void hindAlertDialog();
-
-        void setShowPgeText(String s);
-
-        void sethasLoadedAllItemsfase();
-
-        void sethasLoadedAllItemstrue();
 
         void showSportDialog(String title);
 

@@ -3,6 +3,7 @@ package com.dy.colony.mvp.ui.activity;
 import android.Manifest;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
@@ -13,9 +14,11 @@ import android.util.Log;
 import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
+import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.Nullable;
 import androidx.core.app.ActivityCompat;
 import androidx.core.graphics.Insets;
@@ -29,7 +32,9 @@ import androidx.fragment.app.FragmentTransaction;
 import com.apkfuns.logutils.LogUtils;
 import com.dy.colony.R;
 import com.dy.colony.app.utils.FileUtils;
+import com.dy.colony.app.utils.PermissionUtils;
 import com.dy.colony.di.component.DaggerHomeComponent;
+import com.dy.colony.language.LanguageUtils;
 import com.dy.colony.mvp.contract.HomeContract;
 import com.dy.colony.mvp.contract.IBackPressed;
 import com.dy.colony.mvp.presenter.HomePresenter;
@@ -43,6 +48,7 @@ import com.jess.arms.utils.ArmsUtils;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 import butterknife.BindView;
 import butterknife.OnClick;
@@ -63,6 +69,12 @@ public class HomeActivity extends BaseActivity<HomePresenter> implements HomeCon
     LinearLayout mNavSettings;
 
 
+    private static final String TAG_MAIN = "main";
+    private static final String TAG_TEST_RECORD = "test_record";
+    private static final String TAG_SETTING = "setting";
+    private static final String SELECT_TAB = "select_tab";
+    private int selectedTab;
+    private Locale displayedLocale;
     private FragmentManager mFragmentManager;
     private MainFragment mMainFragment;
     private SettingFragment mSettingFragment;
@@ -88,12 +100,55 @@ public class HomeActivity extends BaseActivity<HomePresenter> implements HomeCon
     @Override
     public void initData(@Nullable Bundle savedInstanceState) {
         applyBottomBarWindowInsets();
-        checkLocationPermission();
+        if (savedInstanceState == null) checkAppPermissions();
         mFragmentManager = getSupportFragmentManager();
-        showFragment(0);
+        displayedLocale = LanguageUtils.getLocale(getResources().getConfiguration());
+        mMainFragment = (MainFragment) mFragmentManager.findFragmentByTag(TAG_MAIN);
+        mTestRecordFragment = (TestRecordFragment) mFragmentManager.findFragmentByTag(TAG_TEST_RECORD);
+        mSettingFragment = (SettingFragment) mFragmentManager.findFragmentByTag(TAG_SETTING);
+        int tabIndex = getIntent() == null ? 0 : getIntent().getIntExtra(SELECT_TAB, 0);
+        if (savedInstanceState != null) {
+            tabIndex = savedInstanceState.getInt(SELECT_TAB, tabIndex);
+        }
+        showFragment(tabIndex);
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                if (mCurrentFragment instanceof IBackPressed && ((IBackPressed) mCurrentFragment).onBackPressed()) {
+                    return;
+                }
+                _exit();
+            }
+        });
         //GpioUtils.writeGpioDirectly("/sys/class/gpiocontrol/gpiocontrol/gpiocontrol150",1+"");
         // GpioUtils.writeGpioWithSu("/sys/class/gpiocontrol/gpiocontrol/gpiocontrol150",1+"");
-        checkAndRequestManageStoragePermission();
+    }
+
+    @Override
+    protected void onSaveInstanceState(@NonNull Bundle outState) {
+        outState.putInt(SELECT_TAB, selectedTab);
+        super.onSaveInstanceState(outState);
+    }
+
+    @Override
+    public void onConfigurationChanged(@NonNull Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        Locale locale = LanguageUtils.getLocale(getResources().getConfiguration());
+        if (displayedLocale == null || LanguageUtils.isSameLanguage(displayedLocale, locale)) return;
+        displayedLocale = locale;
+        this.<TextView>findViewById(R.id.label_nav_main).setText(R.string.home);
+        this.<TextView>findViewById(R.id.label_nav_record).setText(R.string.test_record);
+        this.<TextView>findViewById(R.id.label_nav_settings).setText(R.string.settings);
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (intent != null && intent.hasExtra(SELECT_TAB)) {
+            int tabIndex = intent.getIntExtra(SELECT_TAB, 0);
+            showFragment(tabIndex);
+        }
     }
 
     /**
@@ -118,106 +173,28 @@ public class HomeActivity extends BaseActivity<HomePresenter> implements HomeCon
         ViewCompat.requestApplyInsets(mBottomBar);
     }
 
-    List<String> permissionDeniedList = new ArrayList<>();
-    private static final int LOCATION_PERMISSION_CODE = 123;
-    private static final int REQUEST_CODE_PERMISSION_LOCATION = 2;
-
-    private void checkLocationPermission() {
-        permissionDeniedList.add(Manifest.permission.WAKE_LOCK);
-        permissionDeniedList.add(Manifest.permission.ACCESS_NETWORK_STATE);
-        permissionDeniedList.add(Manifest.permission.SYSTEM_ALERT_WINDOW);
-        permissionDeniedList.add(Manifest.permission.WRITE_EXTERNAL_STORAGE);
-        permissionDeniedList.add(Manifest.permission.READ_EXTERNAL_STORAGE);
-        permissionDeniedList.add(Manifest.permission.ACCESS_NOTIFICATION_POLICY);
-        permissionDeniedList.add(Manifest.permission.RECEIVE_BOOT_COMPLETED);
-        permissionDeniedList.add(Manifest.permission.ACCESS_COARSE_LOCATION);
-        permissionDeniedList.add(Manifest.permission.ACCESS_FINE_LOCATION);
-        permissionDeniedList.add(Manifest.permission.ACCESS_WIFI_STATE);
-        permissionDeniedList.add(Manifest.permission.CHANGE_WIFI_STATE);
-        permissionDeniedList.add(Manifest.permission.REORDER_TASKS);
-        permissionDeniedList.add(Manifest.permission.VIBRATE);
-        permissionDeniedList.add(Manifest.permission.READ_PHONE_STATE);
-        permissionDeniedList.add(Manifest.permission.INTERNET);
-        permissionDeniedList.add(Manifest.permission.CAMERA);
-
-        //检查权限
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            if (!Settings.canDrawOverlays(this)) {
-                Intent intent = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION);
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                startActivityForResult(intent, LOCATION_PERMISSION_CODE);
-            }
-        }
-        if (!permissionDeniedList.isEmpty()) {
-            LogUtils.d("权限请求");
-            String[] deniedPermissions = permissionDeniedList.toArray(new String[0]);
-            ActivityCompat.requestPermissions(this, deniedPermissions, REQUEST_CODE_PERMISSION_LOCATION);
-        }
-
-    }
-
-
-    private static final int REQUEST_CODE_MANAGE_STORAGE = 2001;
-
-    // 核心黑魔法：利用反射调用 isExternalStorageManager
-    private boolean isExternalStorageManager() {
-        if (Build.VERSION.SDK_INT >= 30) { // 直接硬编码 30 代替 Build.VERSION_CODES.R
-            try {
-                // 动态查找并调用 Environment 类的 isExternalStorageManager 方法
-                Method method = Environment.class.getMethod("isExternalStorageManager");
-                return (Boolean) method.invoke(null);
-            } catch (Exception e) {
-                Log.e("Permission", "反射检测权限失败", e);
-            }
-        }
-        return false;
-    }
-
-    // 检查并申请权限
-    private void checkAndRequestManageStoragePermission() {
-        if (Build.VERSION.SDK_INT >= 30) {
-            if (!isExternalStorageManager()) {
-                // 没有权限，强行使用字符串常量跳转设置页
-                try {
-                    Intent intent = new Intent("android.settings.MANAGE_APP_ALL_FILES_ACCESS_PERMISSION");
-                    intent.setData(Uri.parse("package:" + getPackageName()));
-                    startActivityForResult(intent, REQUEST_CODE_MANAGE_STORAGE);
-                } catch (Exception e) {
-                    // 兜底方案：如果找不到具体应用的页面，就跳到总的全局文件权限管理页
-                    Intent intent = new Intent("android.settings.MANAGE_ALL_FILES_ACCESS_PERMISSION");
-                    startActivityForResult(intent, REQUEST_CODE_MANAGE_STORAGE);
-                }
-            } else {
-                // 已经有权限了，去建文件夹吧！
+    private void checkAppPermissions() {
+        PermissionUtils.requestAppInitPermissions(this, new PermissionUtils.Callback() {
+            @Override
+            public void onGranted(List<String> grantedPermissions, boolean all) {
                 FileUtils.initPathlevel1();
                 FileUtils.initPathlevel2();
             }
-        } else {
-            // Android 10 及以下，走传统的 ActivityCompat.requestPermissions 读写权限申请
-            // ... 你原有的低版本权限申请逻辑 ...
-        }
+
+            @Override
+            public void onDenied(List<String> deniedPermissions, boolean never) {
+                LogUtils.d("Permission denied: " + deniedPermissions);
+                if (never) {
+                    ArmsUtils.snackbarText("请在系统设置中授予必要权限");
+                }
+            }
+        });
     }
 
     @Override
     public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         LogUtils.d("onRequestPermissionsResult");
-        boolean grantedLocation = true;
-        if (requestCode == LOCATION_PERMISSION_CODE) {
-            for (int i : grantResults) {
-                if (i != PackageManager.PERMISSION_GRANTED) {
-                    grantedLocation = false;
-                    break;
-                }
-            }
-        }
-
-        LogUtils.d(grantedLocation);
-        if (!grantedLocation) {
-            ArmsUtils.snackbarText("Permission error !!!");
-            finish();
-        }
-
     }
 
     @Override
@@ -267,6 +244,7 @@ public class HomeActivity extends BaseActivity<HomePresenter> implements HomeCon
 
 
     private void showFragment(int index) {
+        selectedTab = index;
         FragmentTransaction transaction = mFragmentManager.beginTransaction();
         hideFragments(transaction);
         mNavMain.setSelected(false);
@@ -277,7 +255,7 @@ public class HomeActivity extends BaseActivity<HomePresenter> implements HomeCon
                 mNavMain.setSelected(true);
                 if (mMainFragment == null) {
                     mMainFragment = MainFragment.newInstance();
-                    transaction.add(R.id.fragment_container, mMainFragment);
+                    transaction.add(R.id.fragment_container, mMainFragment, TAG_MAIN);
                 } else {
                     transaction.show(mMainFragment);
                 }
@@ -288,7 +266,7 @@ public class HomeActivity extends BaseActivity<HomePresenter> implements HomeCon
                 mNavRecord.setSelected(true);
                 if (mTestRecordFragment == null) {
                     mTestRecordFragment = TestRecordFragment.newInstance();
-                    transaction.add(R.id.fragment_container, mTestRecordFragment);
+                    transaction.add(R.id.fragment_container, mTestRecordFragment, TAG_TEST_RECORD);
                 } else {
                     transaction.show(mTestRecordFragment);
                 }
@@ -298,7 +276,7 @@ public class HomeActivity extends BaseActivity<HomePresenter> implements HomeCon
                 mNavSettings.setSelected(true);
                 if (mSettingFragment == null) {
                     mSettingFragment = SettingFragment.newInstance();
-                    transaction.add(R.id.fragment_container, mSettingFragment);
+                    transaction.add(R.id.fragment_container, mSettingFragment, TAG_SETTING);
                 } else {
                     transaction.show(mSettingFragment);
                 }
@@ -314,26 +292,12 @@ public class HomeActivity extends BaseActivity<HomePresenter> implements HomeCon
         if (mSettingFragment != null) transaction.hide(mSettingFragment);
     }
 
-    @Override
-    public void onBackPressed() {
-        if (mCurrentFragment instanceof TestRecordFragment) {
-            boolean consumed = ((IBackPressed) mCurrentFragment).onBackPressed();
-            if (consumed) {
-                return;
-            }
-        }
-        _exit();
-
-
-    }
-
-
     /**
      * 退出
      */
     private void _exit() {
         if (System.currentTimeMillis() - mExitTime > 2000) {
-            Toast.makeText(this, getString(R.string.hint_exit_app), Toast.LENGTH_SHORT).show();
+            Toast.makeText(getApplicationContext(), getString(R.string.hint_exit_app), Toast.LENGTH_SHORT).show();
             mExitTime = System.currentTimeMillis();
         } else {
             ArmsUtils.exitApp();

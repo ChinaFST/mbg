@@ -67,19 +67,13 @@ public class FGGDAdapter extends BaseQuickAdapter<GalleryBean, BaseViewHolder> {
             helper.setText(R.id.fg_testresult, item2.getTestresult());
         }
 
-        if (item.getDowhat() == 2) {
-            BaseProjectMessage message = item.getProjectMessage();
-            if (null != message) {
-                String method = message.getMethod();
-                //LogUtils.d(method);
-                if ("0".equals(method) || "1".equals(method)) {
-                    if (message.getControValue() != 0) {
-                        helper.setText(R.id.fg_control_result, mContext.getString(R.string.controlvalue) + message.getControValue());
-                    }
-                }
-            }
-
+        BaseProjectMessage message = item.getProjectMessage();
+        String controlText = "";
+        if (message != null && ("0".equals(message.getMethod()) || "1".equals(message.getMethod()))
+                && message.getControValue() != 0) {
+            controlText = mContext.getString(R.string.controlvalue) + message.getControValue();
         }
+        helper.setText(R.id.fg_control_result, controlText);
         helper.setText(R.id.fg_item_chose_units, item2.getProsecutedunits());
         helper.setText(R.id.fg_item_chose_task, item2.getPlanName());
         helper.setText(R.id.bt_chose_units, item2.getProsecutedunits());
@@ -335,9 +329,6 @@ public class FGGDAdapter extends BaseQuickAdapter<GalleryBean, BaseViewHolder> {
             }
 
         }
-
-        BaseProjectMessage message = item.getProjectMessage();
-
 
         String value = String.format(mContext.getString(R.string.errormessage2), num + "");
         String value1 = String.format(mContext.getString(R.string.errormessage3), num + "");

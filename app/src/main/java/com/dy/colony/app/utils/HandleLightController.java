@@ -4,20 +4,26 @@ import android.content.Context;
 import android.graphics.Color;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
+import android.util.Log;
 
 import androidx.annotation.Nullable;
+import androidx.annotation.StringRes;
 
-import com.apkfuns.logutils.LogUtils;
+import com.dy.colony.BuildConfig;
 import com.dy.colony.MyAppLocation;
 import com.dy.colony.R;
 import com.dy.colony.android_serialport_api.SerialHelper;
-import com.dy.colony.greendao.beans.Detection_Record_FGGD_NC;
 import com.jess.arms.utils.ArmsUtils;
+
+import java.util.Arrays;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * 手柄 RGB 灯板：配置读写、0x16 下发、0x17 应答超时与重试闭环。
  */
 public final class HandleLightController {
+    static final String TAG = "DetectionLight";
 
     public static final String KEY_COLOR_OK = "handle_light_color_ok";
     public static final String KEY_COLOR_KEYI = "handle_light_color_keyi";
@@ -31,20 +37,43 @@ public final class HandleLightController {
 
     private static final long TIMEOUT_MS = 2000L;
     private static final int MAX_RETRY = 1;
+    private static final long POLL_MS = 1000L;
+    private static final long SPECTRAL_WINDOW_MS = 300L;
+    private static final long RGB_WINDOW_MS = 100L;
+    private static volatile long sLastSpectralRequest;
 
     public enum LightState {
         OK, KEYI, NG, ERROR
     }
 
+    public enum LightError {
+        SERIAL_NOT_READY(R.string.handle_light_serial_not_ready),
+        SEND_FAILED(R.string.handle_light_send_failed),
+        INVALID_RESPONSE(R.string.handle_light_invalid_response),
+        TIMEOUT(R.string.handle_light_timeout),
+        CANCELLED(R.string.handle_light_cancelled);
+
+        @StringRes public final int messageRes;
+
+        LightError(@StringRes int messageRes) {
+            this.messageRes = messageRes;
+        }
+    }
+
     public interface Callback {
         void onSuccess();
 
-        void onFail(String reason);
+        void onFail(LightError error);
     }
 
     private static final Handler sHandler = new Handler(Looper.getMainLooper());
+    private static final AtomicLong sRevision = new AtomicLong();
     private static volatile boolean sWaiting;
+    private static long sPendingRevision;
+    @Nullable
+    private static Integer sConfirmedColor;
     private static int sPendingColor;
+    private static boolean sInvalidResponse;
     private static int sRetryLeft;
     @Nullable
     private static Callback sCallback;
@@ -59,22 +88,12 @@ public final class HandleLightController {
         return sWaiting;
     }
 
-    public static void bindSerial(SerialHelper serialHelper) {
+    public static synchronized void bindSerial(SerialHelper serialHelper) {
         if (serialHelper == null) {
             return;
         }
-        serialHelper.setOnRgbLightResponseListener(new SerialHelper.OnRgbLightResponseListener() {
-            @Override
-            public void onDataReceive(byte[] buffer, int size) {
-                if (!sWaiting) {
-                    return;
-                }
-                if (size < 2 || (buffer[1] & 0xFF) != 0x17) {
-                    return;
-                }
-                finishSuccess();
-            }
-        });
+        sConfirmedColor = null;
+        serialHelper.setOnRgbLightResponseListener(HandleLightController::onResponse);
     }
 
     public static int getColor(Context context, LightState state) {
@@ -110,134 +129,173 @@ public final class HandleLightController {
         }
     }
 
-    public static LightState mapDecision(@Nullable String decisionoutcome) {
-        if (decisionoutcome == null) {
-            return LightState.ERROR;
-        }
-        Context ctx = MyAppLocation.myAppLocation;
-        String ok = ArmsUtils.getString(ctx, R.string.ok);
-        String ng = ArmsUtils.getString(ctx, R.string.ng);
-        String keyi = ArmsUtils.getString(ctx, R.string.keyi);
-        String invalid = ArmsUtils.getString(ctx, R.string.txt_invalid);
-        if (ok.equals(decisionoutcome)) {
-            return LightState.OK;
-        }
-        if (ng.equals(decisionoutcome) || "NG".equalsIgnoreCase(decisionoutcome)) {
-            return LightState.NG;
-        }
-        if (keyi.equals(decisionoutcome)) {
-            return LightState.KEYI;
-        }
-        if (invalid.equals(decisionoutcome) || decisionoutcome.contains("无效")) {
-            return LightState.ERROR;
-        }
-        return LightState.ERROR;
+    /** 只记录时间，不让每秒一次的分光请求等待灯板。 */
+    public static void onSpectralRequest() {
+        sLastSpectralRequest = SystemClock.uptimeMillis();
     }
 
-    public static void applyByRecord(@Nullable Detection_Record_FGGD_NC nc) {
-        if (nc == null) {
-            // 卡识别异常等无记录场景：按错误灯效
-            sendConfigured(LightState.ERROR, null);
-            return;
-        }
-        if (nc.getState() == 3) {
-            sendConfigured(LightState.ERROR, null);
-            return;
-        }
-        sendConfigured(mapDecision(nc.getDecisionoutcome()), null);
+    /** 异步熄灯，保留各判定的颜色配置。 */
+    public static void turnOff() {
+        showDetection(null);
     }
 
-    public static void sendConfigured(LightState state, @Nullable Callback callback) {
-        sendColor(getColor(MyAppLocation.myAppLocation, state), callback);
+    /** null 表示熄灯。只在已有工作线程上读取配置及写串口，检测线程无需等待。 */
+    static void showDetection(@Nullable LightState state) {
+        long revision = sRevision.incrementAndGet();
+        execute(() -> {
+            if (revision != sRevision.get()) return;
+            int color = state == null ? Color.BLACK : getColor(MyAppLocation.myAppLocation, state);
+            sendDetection(revision, color, state);
+        });
+    }
+
+    private static synchronized void sendDetection(long revision, int color, @Nullable LightState state) {
+        if (revision != sRevision.get()) return;
+        if (sWaiting && sPendingColor == color && sCallback == null) {
+            sPendingRevision = revision;
+            return;
+        }
+        if (!sWaiting && sConfirmedColor != null && sConfirmedColor == color) return;
+        Log.d(TAG, "目标=" + (state == null ? "熄灯" : state)
+                + String.format(" RGB=#%06X", color & 0xFFFFFF));
+        startLocked(color, null, revision);
+    }
+
+    private static long sendDelay() {
+        // 胶体金退出时先让背景灯完成关灯应答或超时。
+        if (CameraBackgroundLightController.isWaitingAck()) return RGB_WINDOW_MS;
+        // 共用 9600 波特串口。为最长 198 字节分光帧及读线程的 50ms 等待留出时间。
+        long elapsed = SystemClock.uptimeMillis() - sLastSpectralRequest;
+        if (elapsed < SPECTRAL_WINDOW_MS) return SPECTRAL_WINDOW_MS - elapsed;
+        if (elapsed >= POLL_MS - RGB_WINDOW_MS && elapsed < POLL_MS) {
+            return POLL_MS + SPECTRAL_WINDOW_MS - elapsed;
+        }
+        return 0;
+    }
+
+    private static void execute(Runnable action) {
+        try {
+            ArmsUtils.obtainAppComponentFromContext(MyAppLocation.myAppLocation).executorService().execute(() -> {
+                try {
+                    long delay = sendDelay();
+                    if (delay > 0) sHandler.postDelayed(() -> execute(action), delay);
+                    else action.run();
+                } catch (RuntimeException e) {
+                    Log.e(TAG, "处理灯效失败", e);
+                }
+            });
+        } catch (RuntimeException e) {
+            Log.e(TAG, "提交灯效失败", e);
+        }
     }
 
     public static synchronized void sendColor(int color, @Nullable Callback callback) {
-        cancelPendingLocked(false);
+        startLocked(color, callback, sRevision.incrementAndGet());
+    }
+
+    private static void startLocked(int color, @Nullable Callback callback, long revision) {
+        cancelTimeoutOnly();
+        sConfirmedColor = null;
+        sInvalidResponse = false;
+        sPendingRevision = revision;
         sPendingColor = color | 0xFF000000;
         sRetryLeft = MAX_RETRY;
         sCallback = callback;
         doSendLocked();
     }
 
-    public static synchronized void cancelPending() {
-        cancelPendingLocked(true);
+    public static synchronized void cancelPending(Callback owner) {
+        if (owner != null && owner == sCallback) finishLocked(LightError.CANCELLED);
     }
 
     private static void doSendLocked() {
-        if (MyAppLocation.myAppLocation == null
-                || MyAppLocation.myAppLocation.mSerialDataService == null
-                || MyAppLocation.myAppLocation.mSerialDataService.mData_SerialControl == null) {
-            finishFailLocked("串口未就绪");
-            return;
-        }
-        byte[] packet = buildSetRgbPacket(sPendingColor);
-        LogUtils.d("手柄灯下发: " + ByteUtils.byte2HexStr2(packet));
         try {
-            MyAppLocation.myAppLocation.mSerialDataService.mData_SerialControl.send(packet);
-        } catch (Exception e) {
-            finishFailLocked("下发失败");
-            return;
-        }
-        sWaiting = true;
-        sTimeoutRunnable = new Runnable() {
-            @Override
-            public void run() {
-                onTimeout();
+            SerialHelper serial = MyAppLocation.myAppLocation.mSerialDataService == null
+                    ? null : MyAppLocation.myAppLocation.mSerialDataService.mData_SerialControl;
+            if (serial == null || !serial.isOpen()) {
+                finishLocked(LightError.SERIAL_NOT_READY);
+                return;
             }
-        };
-        sHandler.postDelayed(sTimeoutRunnable, TIMEOUT_MS);
+            byte[] packet = buildSetRgbPacket(sPendingColor);
+            Log.d(TAG, "TX " + ByteUtils.byte2HexStr2(packet));
+            sWaiting = true;
+            sTimeoutRunnable = new Runnable() {
+                @Override
+                public void run() {
+                    execute(() -> onTimeout(this));
+                }
+            };
+            sHandler.postDelayed(sTimeoutRunnable, TIMEOUT_MS);
+            serial.send(packet);
+        } catch (RuntimeException e) {
+            Log.e(TAG, "手柄灯下发异常", e);
+            finishLocked(LightError.SEND_FAILED);
+        }
     }
 
-    private static synchronized void onTimeout() {
-        if (!sWaiting) {
+    private static synchronized void onTimeout(Runnable timeout) {
+        if (!sWaiting || sTimeoutRunnable != timeout) return;
+        if (sPendingRevision != sRevision.get()) {
+            finishLocked(LightError.CANCELLED);
             return;
         }
         if (sRetryLeft > 0) {
             sRetryLeft--;
-            LogUtils.d("手柄灯应答超时，重试剩余=" + sRetryLeft);
-            if (sTimeoutRunnable != null) {
-                sHandler.removeCallbacks(sTimeoutRunnable);
-            }
-            sWaiting = false;
+            Log.d(TAG, "应答超时，重试剩余=" + sRetryLeft);
             doSendLocked();
             return;
         }
-        finishFailLocked("灯板无应答");
+        finishLocked(sInvalidResponse ? LightError.INVALID_RESPONSE : LightError.TIMEOUT);
     }
 
-    private static synchronized void finishSuccess() {
-        if (!sWaiting) {
+    /** 0x17 回显 RGB，不能用旧颜色的应答确认新指令。 */
+    private static synchronized void onResponse(byte[] buffer, int size) {
+        if (!sWaiting) return;
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "RX 0x17 size=" + size + " "
+                    + ByteUtils.byte2HexStr2(Arrays.copyOf(buffer, Math.min(size, 9))));
+        }
+        if (size < 9 || buffer[0] != 0x7E || buffer[1] != 0x17 || buffer[2] != 3 || buffer[3] != 0
+                || buffer[8] != (byte) 0xAA) {
+            sInvalidResponse = true;
+            Log.w(TAG, "0x17 帧格式异常，长度=" + size);
             return;
         }
-        cancelTimeoutOnly();
-        sWaiting = false;
-        Callback cb = sCallback;
-        sCallback = null;
-        if (cb != null) {
-            sHandler.post(cb::onSuccess);
+        // A0 文档使用 CRC8，US880P 实测 0x17 应答使用 CMD + LEN + RGB 累加和的低 8 位。
+        byte[] body = Arrays.copyOfRange(buffer, 1, 7);
+        int check = buffer[7] & 0xFF;
+        int crc = CRC8Util.FindCRC(body);
+        int sum = CRC8Util.byteCheckSum(body) & 0xFF;
+        if (check != crc && check != sum) {
+            sInvalidResponse = true;
+            Log.w(TAG, String.format("0x17 校验异常 实际=%02X CRC8=%02X SUM8=%02X", check, crc, sum));
+            return;
         }
+        int color = Color.rgb(buffer[4] & 255, buffer[5] & 255, buffer[6] & 255);
+        if (color != sPendingColor) {
+            Log.w(TAG, String.format("忽略旧应答 目标=#%06X 返回=#%06X",
+                    sPendingColor & 0xFFFFFF, color & 0xFFFFFF));
+            return;
+        }
+        sConfirmedColor = sPendingColor;
+        Log.d(TAG, "收到灯板应答 0x17 " + (check == crc ? "CRC8" : "SUM8"));
+        finishLocked(null);
     }
 
-    private static synchronized void finishFailLocked(String reason) {
+    private static void finishLocked(@Nullable LightError error) {
         cancelTimeoutOnly();
         sWaiting = false;
+        long revision = sPendingRevision;
         Callback cb = sCallback;
         sCallback = null;
-        LogUtils.d("手柄灯失败: " + reason);
-        if (cb != null) {
-            sHandler.post(() -> cb.onFail(reason));
-        }
-    }
-
-    private static void cancelPendingLocked(boolean notifyFail) {
-        cancelTimeoutOnly();
-        boolean wasWaiting = sWaiting;
-        sWaiting = false;
-        Callback cb = sCallback;
-        sCallback = null;
-        if (notifyFail && wasWaiting && cb != null) {
-            sHandler.post(() -> cb.onFail("已取消"));
-        }
+        if (error == LightError.CANCELLED) return;
+        if (error != null) Log.w(TAG, "手柄灯失败 " + error);
+        if (cb == null) return;
+        sHandler.post(() -> {
+            if (revision != sRevision.get()) return;
+            if (error == null) cb.onSuccess();
+            else cb.onFail(error);
+        });
     }
 
     private static void cancelTimeoutOnly() {

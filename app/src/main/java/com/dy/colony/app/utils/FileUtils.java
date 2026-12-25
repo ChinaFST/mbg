@@ -1443,7 +1443,7 @@ public final class FileUtils {
      *
      * @return
      */
-    public static String initPathlevel1() {
+    public static synchronized String initPathlevel1() {
         if ("".equals(storagePathlevel1)) {
             storagePathlevel1 = parentPath.getAbsolutePath() + "/" + DST_FOLDER_NAME;
             File f = new File(storagePathlevel1);
@@ -1464,7 +1464,7 @@ public final class FileUtils {
      *
      * @return
      */
-    public static String initPathlevel2() {
+    public static synchronized String initPathlevel2() {
         if ("".equals(storagePathlevel2)) {
             storagePathlevel2 = parentPath.getAbsolutePath() + "/" + DST_FOLDER_NAME;
             File f = new File(storagePathlevel2);
@@ -1584,10 +1584,11 @@ public final class FileUtils {
         //int photoindex =0;
         String path = initPathlevel1();
         // long dataTake = System.currentTimeMillis();
-        imgPathlevel1 = path + "/" + filename + ".jpg";
+        String imagePath = path + "/" + filename + ".jpg";
+        imgPathlevel1 = imagePath;
         //photoindex++;
         try {
-            FileOutputStream fout = new FileOutputStream(imgPathlevel1);
+            FileOutputStream fout = new FileOutputStream(imagePath);
             BufferedOutputStream bos = new BufferedOutputStream(fout);
             b.compress(Bitmap.CompressFormat.JPEG, 100, bos);
             bos.flush();
@@ -1634,10 +1635,11 @@ public final class FileUtils {
         //int photoindex =0;
         String path = initPathlevel2();
         // long dataTake = System.currentTimeMillis();
-        imgPathlevel2 = path + "/" + filename + ".jpg";
+        String imagePath = path + "/" + filename + ".jpg";
+        imgPathlevel2 = imagePath;
         //photoindex++;
         try {
-            FileOutputStream fout = new FileOutputStream(imgPathlevel2);
+            FileOutputStream fout = new FileOutputStream(imagePath);
             BufferedOutputStream bos = new BufferedOutputStream(fout);
             b.compress(Bitmap.CompressFormat.JPEG, 100, bos);
             bos.flush();

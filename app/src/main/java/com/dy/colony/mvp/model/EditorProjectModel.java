@@ -4,10 +4,15 @@ import android.app.Application;
 
 import com.dy.colony.MyAppLocation;
 import com.dy.colony.greendao.DBHelper;
+import com.dy.colony.greendao.daos.FGGDTestItemDao;
+import com.dy.colony.greendao.daos.JTJTestItemDao;
+
+import org.greenrobot.greendao.query.QueryBuilder;
 import com.dy.colony.greendao.beans.FGGDTestItem;
 import com.dy.colony.greendao.beans.JTJTestItem;
 import com.dy.colony.mvp.model.api.service.YQWLW_Service;
 import com.dy.colony.mvp.model.entity.OutMoudle;
+import com.dy.colony.mvp.model.entity.base.BaseProjectMessage;
 import com.dy.colony.mvp.model.entity.UpdateFileMessage;
 import com.google.gson.Gson;
 import com.jess.arms.integration.IRepositoryManager;
@@ -44,6 +49,20 @@ public class EditorProjectModel extends BaseModel implements EditorProjectContra
         super.onDestroy();
         this.mGson = null;
         this.mApplication = null;
+    }
+
+    @Override
+    public Observable<List<? extends BaseProjectMessage>> getProjects(String from, String keyword) {
+        return Observable.fromCallable(() -> {
+            if ("fggd".equals(from)) {
+                QueryBuilder<FGGDTestItem> builder = DBHelper.getFGGDTestItemDao(MyAppLocation.myAppLocation).queryBuilder();
+                if (!keyword.isEmpty()) builder.where(FGGDTestItemDao.Properties.Project_name.like("%" + keyword + "%"));
+                return builder.list();
+            }
+            QueryBuilder<JTJTestItem> builder = DBHelper.getJTJTestItemDao(MyAppLocation.myAppLocation).queryBuilder();
+            if (!keyword.isEmpty()) builder.where(JTJTestItemDao.Properties.ProjectName.like("%" + keyword + "%"));
+            return builder.where(JTJTestItemDao.Properties.Item_type.eq("2")).list();
+        });
     }
 
     @Override

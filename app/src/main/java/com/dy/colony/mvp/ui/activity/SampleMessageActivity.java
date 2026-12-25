@@ -9,7 +9,6 @@ import android.view.LayoutInflater;
 import android.view.Menu;
 import android.view.MenuInflater;
 import android.view.MenuItem;
-import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
@@ -26,6 +25,7 @@ import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 import com.apkfuns.logutils.LogUtils;
 import com.dy.colony.Constants;
 import com.dy.colony.R;
+import com.dy.colony.mvp.ui.widget.PageCountHint;
 import com.dy.colony.app.utils.DataUtils;
 import com.dy.colony.app.utils.JxlUtils;
 import com.dy.colony.di.component.DaggerSampleMessageComponent;
@@ -37,7 +37,7 @@ import com.google.android.material.appbar.AppBarLayout;
 import com.jess.arms.base.BaseActivity;
 import com.jess.arms.di.component.AppComponent;
 import com.jess.arms.utils.ArmsUtils;
-import com.miguelcatalan.materialsearchview.MaterialSearchView;
+import com.dy.colony.mvp.ui.widget.SearchBarController;
 import com.paginate.Paginate;
 
 import java.util.List;
@@ -68,8 +68,7 @@ public class SampleMessageActivity extends BaseActivity<SampleMessagePresenter> 
     SwipeRefreshLayout mSwipeRefreshLayout;
     @BindView(R.id.showpage)
     TextView mShowpage;
-    @BindView(R.id.search_view)
-    MaterialSearchView mSearchView;
+    private SearchBarController search;
     @BindView(R.id.toolbar_container)
     FrameLayout mToolbarContainer;
     @BindView(R.id.group)
@@ -87,8 +86,6 @@ public class SampleMessageActivity extends BaseActivity<SampleMessagePresenter> 
     @Inject
     AlertDialog.Builder mAlertDialog;
 
-    public boolean isSeaching = false;
-    public String keyWord;
     private Paginate mPaginate;
     private boolean isLoadingMore;
     private boolean hasLoadedAllItems;
@@ -96,7 +93,7 @@ public class SampleMessageActivity extends BaseActivity<SampleMessagePresenter> 
     @Override
     protected void onRestart() {
         super.onRestart();
-        mPresenter.lodaMore(true);
+        querySamples(true);
     }
 
     @Override
@@ -119,8 +116,10 @@ public class SampleMessageActivity extends BaseActivity<SampleMessagePresenter> 
         initRecycle();
         mAdapter.setEmptyView(R.layout.emptyview, (ViewGroup) mLv.getParent());
         mLv.setAdapter(mAdapter);
+        search = new SearchBarController(mToolbar, mToolbarTitle, mToolbarBack, savedInstanceState, keyword -> querySamples(true));
+        search.bindBack(this);
+        querySamples(true);
         initPaginate();
-        initSearcchView();
     }
 
     private void initPaginate() {
@@ -128,22 +127,12 @@ public class SampleMessageActivity extends BaseActivity<SampleMessagePresenter> 
             Paginate.Callbacks callbacks = new Paginate.Callbacks() {
                 @Override
                 public void onLoadMore() {
-                    LogUtils.d("onLoadMore");
-                    if (isLoadingMore) {
-                        return;
-                    }
-                    if (isSeaching) {
-                        mPresenter.seach(keyWord, false);
-                    } else {
-                        mPresenter.lodaMore(false);
-                    }
-
+                    if (!isLoading() && !hasLoadedAllItems) querySamples(false);
                 }
 
                 @Override
                 public boolean isLoading() {
-                    LogUtils.d("isLoading");
-                    return isLoadingMore;
+                    return isLoadingMore || mSwipeRefreshLayout.isRefreshing() || search.hasPendingInput();
                 }
 
                 @Override
@@ -155,8 +144,8 @@ public class SampleMessageActivity extends BaseActivity<SampleMessagePresenter> 
 
             mPaginate = Paginate.with(mLv, callbacks)
                     .setLoadingTriggerThreshold(0)
+                    .addLoadingListItem(false)
                     .build();
-            mPaginate.setHasMoreDataToLoad(false);
         }
     }
 
@@ -164,87 +153,24 @@ public class SampleMessageActivity extends BaseActivity<SampleMessagePresenter> 
     private void initRecycle() {
         mSwipeRefreshLayout.setOnRefreshListener(this);
         ArmsUtils.configRecyclerView(mLv, mLayoutManager);
-        mLv.setOnTouchListener(new View.OnTouchListener() {
-            @Override
-            public boolean onTouch(View v, MotionEvent event) {
-                int action = event.getAction();
-                switch (action) {
-                    case MotionEvent.ACTION_DOWN:
-                        //触摸时操作
-                        mShowpage.setVisibility(View.VISIBLE);
-                        break;
-                    case MotionEvent.ACTION_MOVE:
-                        //移动时操作
-                        mShowpage.setVisibility(View.VISIBLE);
-                        break;
-                    case MotionEvent.ACTION_UP:
-                        //离开时操作
-                        mShowpage.setVisibility(View.GONE);
-                        break;
-                }
-                return false;
-            }
-        });
+        mLv.setItemAnimator(null);
+        PageCountHint.bind(mLv, mShowpage);
     }
 
 
-    private void initSearcchView() {
-
-        mSearchView.setOnQueryTextListener(new MaterialSearchView.OnQueryTextListener() {
-            @Override
-            public boolean onQueryTextSubmit(String query) {
-                mPresenter.seach(query, true);
-                isSeaching = true;
-                keyWord = query;
-                mToolbarTitle.setText(String.format(getString(R.string.seachresult), keyWord));
-                return false;
-            }
-
-            @Override
-            public boolean onQueryTextChange(String newText) {
-                //Do some magic
-                LogUtils.d(newText);
-                return false;
-            }
-        });
-
-        mSearchView.setOnSearchViewListener(new MaterialSearchView.SearchViewListener() {
-            @Override
-            public void onSearchViewShown() {
-                LogUtils.d("onSearchViewShown");
-                mSearchView.setQuery(keyWord, false);
-            }
-
-            @Override
-            public void onSearchViewClosed() {
-                //Do some magic
-                LogUtils.d("onSearchViewClosed");
-            }
-        });
-
+    private void querySamples(boolean refresh) {
+        String keyword = refresh ? search.commitKeyword() : search.getKeyword();
+        mPresenter.querySamples(keyword, refresh);
     }
 
-    //主动调用刷新
     @Override
     public void onRefreshList() {
-        if (isSeaching) {
-            mPresenter.seach(keyWord, true);
-        } else {
-            mPresenter.lodaMore(true);
-        }
+        querySamples(true);
     }
 
-
-    //控件触发刷新
     @Override
     public void onRefresh() {
-
-        if (isSeaching) {
-            mPresenter.seach(keyWord, true);
-        } else {
-            mPresenter.lodaMore(true);
-        }
-
+        querySamples(true);
     }
 
     @Override
@@ -309,6 +235,7 @@ public class SampleMessageActivity extends BaseActivity<SampleMessagePresenter> 
     @Override
     public void sethasLoadedAllItemstrue() {
         hasLoadedAllItems = true;
+        if (mAdapter.getData().isEmpty()) return;
         View inflate = LayoutInflater.from(getActivity()).inflate(R.layout.footview_layout, null);
         mAdapter.removeAllFooterView();
         mAdapter.addFooterView(inflate);
@@ -368,7 +295,7 @@ public class SampleMessageActivity extends BaseActivity<SampleMessagePresenter> 
         MenuInflater menuInflater = getMenuInflater();
         menuInflater.inflate(R.menu.sample_toobar_menu, menu);
         MenuItem item = menu.findItem(R.id.action_search);
-        mSearchView.setMenuItem(item);
+        search.bind(item);
         return true;
     }
 
@@ -446,19 +373,15 @@ public class SampleMessageActivity extends BaseActivity<SampleMessagePresenter> 
 
 
     @Override
-    public void onBackPressed() {
-        if (isSeaching) {
-            isSeaching = false;
-            keyWord = "";
-            mPresenter.lodaMore(true);
-            mToolbarTitle.setText(R.string.title_samplemessage);
-        } else {
-            if (mSearchView.isSearchOpen()) {
-                mSearchView.closeSearch();
-            } else {
-                super.onBackPressed();
-            }
-        }
+    protected void onSaveInstanceState(@NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+        search.saveState(outState);
+    }
 
+    @Override
+    protected void onDestroy() {
+        search.release();
+        if (mPaginate != null) mPaginate.unbind();
+        super.onDestroy();
     }
 }

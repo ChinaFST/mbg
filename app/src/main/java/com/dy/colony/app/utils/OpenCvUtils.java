@@ -3,13 +3,13 @@ package com.dy.colony.app.utils;
 import android.graphics.Bitmap;
 
 import com.apkfuns.logutils.LogUtils;
-import com.dy.colony.BuildConfig;
 import com.dy.colony.Constants;
 import com.dy.colony.mvp.model.opencvDetector.CardDetector;
 import com.dy.colony.mvp.model.opencvDetector.CardType;
 import com.dy.colony.mvp.model.opencvDetector.DataSource;
 import com.jess.arms.utils.ArmsUtils;
 
+import org.opencv.android.OpenCVLoader;
 import org.opencv.android.Utils;
 import org.opencv.core.Core;
 import org.opencv.core.CvType;
@@ -59,6 +59,30 @@ import static org.opencv.imgproc.Imgproc.MORPH_ELLIPSE;
  * Description:
  */
 public class OpenCvUtils {
+    private static boolean loaded;
+
+    // 登录页首帧后预加载；从任务栈恢复检测页时，首次使用前等待加载完成。
+    public static synchronized void ensureLoaded() {
+        if (loaded) return;
+        // OpenCV：只走 APK 内置 so，禁止 initAsync（Application 阶段无 Activity token，弹窗会崩）
+        try {
+            // opencv_java4 依赖 NDK libc++_shared，先显式加载
+            try {
+                System.loadLibrary("c++_shared");
+            } catch (Throwable ignored) {
+                // 若已由其它 native 加载可忽略
+            }
+            if (OpenCVLoader.initDebug()) {
+                LogUtils.d("OpenCV initDebug ok");
+            } else {
+                System.loadLibrary("opencv_java4");
+                LogUtils.d("OpenCV initDebug false, loaded opencv_java4 directly");
+            }
+            loaded = true;
+        } catch (Throwable t) {
+            LogUtils.e("OpenCV load failed: " + t.getMessage());
+        }
+    }
 
     private static Mat cropPicture(Mat cpsrcMat, RotatedRect rotatedRect, double maxrectbian, double minrectbian) {
         // String name = UUID.randomUUID().toString();
@@ -320,40 +344,33 @@ public class OpenCvUtils {
      * @return
      */
     public static List<Bitmap> getCardBitmap_External(Bitmap bitmap, CardType cardType) {
+        ensureLoaded();
         List<Bitmap> list = new ArrayList<>();
         Mat dst = new Mat();
-        Utils.bitmapToMat(bitmap, dst);
-        // 参数 flipCode: 翻转模式
-//    0: 沿 X 轴翻转（垂直翻转）
-//    1: 沿 Y 轴翻转（水平翻转）
-//   -1: 沿两个轴翻转（等同于旋转 180°）
-        Core.flip(dst, dst, 0);
-        if (BuildConfig.DEBUG) {
-
-        }
-
-        //动态处理图片
-        //List<DataSource> list1 = dynamicProcessing(rgb2gray, Constants.ALPHAXVALUE, Constants.ALPHAYVALUE, Constants.THRESHOLDVALUE, Constants.DEKEENELVALUE);
-        CardDetector detector = new CardDetector(dst, cardType);
-        List<DataSource> list1 = detector.startSeachCards_External();
-        LogUtils.d(list1);
-        for (int i = 0; i < list1.size(); i++) {
-            DataSource source = list1.get(i);
-            ArrayList<RotatedRect> rectArrayList = source.getUsefulRotatedRect();
-            for (int i1 = 0; i1 < rectArrayList.size(); i1++) {
-                RotatedRect rect = rectArrayList.get(i1);
-                Mat mat = guiyihuaMatByRoi_(dst, rect);
-                if (null == mat) {
-                    continue;
+        try {
+            Utils.bitmapToMat(bitmap, dst);
+            Core.flip(dst, dst, 0);
+            CardDetector detector = new CardDetector(dst, cardType);
+            for (DataSource source : detector.startSeachCards_External()) {
+                for (RotatedRect rect : source.getUsefulRotatedRect()) {
+                    Mat mat = guiyihuaMatByRoi_(dst, rect);
+                    if (mat == null) continue;
+                    try {
+                        Bitmap bmp = Bitmap.createBitmap(mat.width(), mat.height(), Bitmap.Config.RGB_565);
+                        list.add(bmp);
+                        Utils.matToBitmap(mat, bmp);
+                    } finally {
+                        mat.release();
+                    }
                 }
-                Bitmap bmp = Bitmap.createBitmap(mat.width(), mat.height(), Bitmap.Config.RGB_565);
-                Utils.matToBitmap(mat, bmp);
-                list.add(bmp);
-                mat.release();
             }
+            return list;
+        } catch (RuntimeException | Error e) {
+            for (Bitmap card : list) card.recycle();
+            throw e;
+        } finally {
+            dst.release();
         }
-        dst.release();
-        return list;
     }
 
     public static DataSource processingKeyRect_new(ArrayList<MatOfPoint> src) {

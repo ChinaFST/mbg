@@ -11,12 +11,14 @@ import android.os.IBinder;
 import android.speech.tts.TextToSpeech;
 
 import com.apkfuns.logutils.LogUtils;
-import com.blankj.utilcode.util.LanguageUtils;
+import com.dy.colony.language.MultiLanguage;
+import com.dy.colony.language.SPUtil;
 import com.dy.colony.app.service.MyMqttService;
 import com.dy.colony.app.service.SerialDataService;
 import com.dy.colony.app.service.UvcCameraService;
 import com.dy.colony.app.service.VoicePlayService;
 import com.dy.colony.app.utils.DataBaseUtil;
+import com.dy.colony.app.utils.HandleLightController;
 import com.dy.colony.app.utils.SPUtils;
 import com.dy.colony.crash.CaocConfig;
 import com.dy.colony.crash.CustomActivityOnCrash;
@@ -66,6 +68,9 @@ public class MyAppLocation extends BaseApplication implements TextToSpeech.OnIni
         public void onServiceConnected(ComponentName name, IBinder service) {
             LogUtils.d("SerialDataService启动成功");
             mSerialDataService = ((SerialDataService.MyBinder) service).getService();
+            if (mSerialDataService.mData_SerialControl != null && mSerialDataService.mData_SerialControl.isOpen()) {
+                HandleLightController.turnOff();
+            }
         }
 
         @Override
@@ -138,7 +143,6 @@ public class MyAppLocation extends BaseApplication implements TextToSpeech.OnIni
             bindService(mIntent3, mConnection3, BIND_AUTO_CREATE);
             initTextToSpeech();
         }
-        LanguageUtils.applySystemLanguage();
     }
 
     private void initCrash() {
@@ -199,7 +203,7 @@ public class MyAppLocation extends BaseApplication implements TextToSpeech.OnIni
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
-        //用户在系统设置页面切换语言时保存系统选择语言(为了选择随系统语言时使用，如果不保存，切换语言后就拿不到了）
+        MultiLanguage.updateApplicationResources(this);
     }
     /**
      * 1普通话 2粤语

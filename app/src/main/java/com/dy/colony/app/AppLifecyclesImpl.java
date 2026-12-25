@@ -33,8 +33,6 @@ import com.dy.colony.language.LanguageUtils;
 import com.dy.colony.language.MultiLanguage;
 import com.jess.arms.base.delegate.AppLifecycles;
 
-import org.opencv.android.OpenCVLoader;
-
 import java.io.IOException;
 import java.util.Locale;
 
@@ -54,12 +52,6 @@ public class AppLifecyclesImpl implements AppLifecycles {
     @Override
     public void attachBaseContext(@NonNull Context base) {
         MultiDex.install(base);  //这里比 onCreate 先执行,常用于 MultiDex 初始化,插件化框架的初始化
-        LanguageUtils.saveSystemCurrentLanguage(base);
-    }
-
-    @Override
-    public void onCreate(@NonNull Application application) {
-
         MultiLanguage.init(new LanguageListener() {
             @Override
             public Locale getSetLanguageLocale(Context context) {
@@ -67,6 +59,11 @@ public class AppLifecyclesImpl implements AppLifecycles {
                 return LanguageUtils.getSetLanguageLocale(context);
             }
         });
+    }
+
+    @Override
+    public void onCreate(@NonNull Application application) {
+
         MultiLanguage.setApplicationLanguage(application);
 
 
@@ -106,26 +103,6 @@ public class AppLifecyclesImpl implements AppLifecycles {
 
         Constants.init(application);
         copyDatabase(application);
-
-        // OpenCV：只走 APK 内置 so，禁止 initAsync（Application 阶段无 Activity token，弹窗会崩）
-        try {
-            // opencv_java4 依赖 NDK libc++_shared，先显式加载
-            try {
-                System.loadLibrary("c++_shared");
-            } catch (Throwable ignored) {
-                // 若已由其它 native 加载可忽略
-            }
-            if (OpenCVLoader.initDebug()) {
-                LogUtils.d("OpenCV initDebug ok");
-            } else {
-                System.loadLibrary("opencv_java4");
-                LogUtils.d("OpenCV initDebug false, loaded opencv_java4 directly");
-            }
-        } catch (Throwable t) {
-            LogUtils.e("OpenCV load failed: " + t.getMessage());
-        }
-
-
     }
 
     private void copyDatabase(Application application) {

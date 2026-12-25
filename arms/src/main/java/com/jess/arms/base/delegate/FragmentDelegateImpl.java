@@ -22,7 +22,6 @@ import android.view.View;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
-import androidx.fragment.app.FragmentManager;
 
 import com.jess.arms.integration.EventBusManager;
 import com.jess.arms.utils.ArmsUtils;
@@ -41,13 +40,11 @@ import timber.log.Timber;
  * ================================================
  */
 public class FragmentDelegateImpl implements FragmentDelegate {
-    private FragmentManager mFragmentManager;
     private Fragment mFragment;
     private IFragment iFragment;
     private Unbinder mUnbinder;
 
-    public FragmentDelegateImpl(@NonNull FragmentManager fragmentManager, @NonNull Fragment fragment) {
-        this.mFragmentManager = fragmentManager;
+    public FragmentDelegateImpl(@NonNull Fragment fragment) {
         this.mFragment = fragment;
         this.iFragment = (IFragment) fragment;
     }
@@ -115,6 +112,7 @@ public class FragmentDelegateImpl implements FragmentDelegate {
                 Timber.w("onDestroyView: %s", e.getMessage());
             }
         }
+        mUnbinder = null;
     }
 
     @Override
@@ -123,8 +121,6 @@ public class FragmentDelegateImpl implements FragmentDelegate {
         {
             EventBusManager.getInstance().unregister(mFragment);//注册到事件主线
         }
-        this.mUnbinder = null;
-        this.mFragmentManager = null;
         this.mFragment = null;
         this.iFragment = null;
     }

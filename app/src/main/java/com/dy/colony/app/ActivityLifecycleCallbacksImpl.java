@@ -17,9 +17,11 @@ package com.dy.colony.app;
 
 import android.app.Activity;
 import android.app.Application;
+import android.content.Context;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
+import android.view.ViewTreeObserver;
 import android.view.Window;
 import android.widget.TextView;
 
@@ -30,6 +32,7 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 
 import com.dy.colony.R;
+import com.dy.colony.mvp.ui.activity.HomeActivity;
 
 
 //import timber.log.Timber;
@@ -49,26 +52,16 @@ public class ActivityLifecycleCallbacksImpl implements Application.ActivityLifec
 
     @Override
     public void onActivityCreated(Activity activity, Bundle savedInstanceState) {
-        /*if (activity instanceof FlashActivity){
-            //隐藏状态栏标题栏
-           // ArmsUtils.statuInScreen(activity);
-           // hindtitleandbar(activity);
-        }*/
-
-        //强制横屏显示
-        // activity.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
-        //Timber.i(activity + " - onActivityCreated");
-       // LogUtils.d(activity.getLocalClassName() + "-onActivityCreated");
+        WindowCompat.setDecorFitsSystemWindows(activity.getWindow(), false);
+        updateSystemNavigationBarVisibility(activity);
     }
 
     @Override
     public void onActivityStarted(Activity activity) {
-       // LogUtils.d(activity.getLocalClassName() + "-onActivityStarted");
-        // Timber.i(activity + " - onActivityStarted");
-        if (!activity.getIntent().getBooleanExtra("isInitToolbar", false)) {
+        View decorView = activity.getWindow().getDecorView();
+        if (decorView.getTag(R.id.window_focus_listener) == null) {
             //由于加强框架的兼容性,故将 setContentView 放到 onActivityCreated 之后,onActivityStarted 之前执行
             //而 findViewById 必须在 Activity setContentView() 后才有效,所以将以下代码从之前的 onActivityCreated 中移动到 onActivityStarted 中执行
-            activity.getIntent().putExtra("isInitToolbar", true);
             //这里全局给Activity设置toolbar和title,你想象力有多丰富,这里就有多强大,以前放到BaseActivity的操作都可以放到这里
             if (activity.findViewById(R.id.toolbar) != null) {
                 if (activity instanceof AppCompatActivity) {
@@ -91,48 +84,62 @@ public class ActivityLifecycleCallbacksImpl implements Application.ActivityLifec
                 });
             }
 
-            View decorView = activity.getWindow().getDecorView();
+            View toolbarly = activity.findViewById(R.id.toolbarly);
+            if (toolbarly != null) {
+                int statusBarHeight = getStatusBarHeight(activity);
+                if (statusBarHeight > 0) {
+                    toolbarly.setPadding(
+                            toolbarly.getPaddingLeft(),
+                            statusBarHeight,
+                            toolbarly.getPaddingRight(),
+                            toolbarly.getPaddingBottom()
+                    );
+                }
+            }
+
             decorView.setFocusable(true);
             decorView.setFocusableInTouchMode(true);
-            // 弹窗/权限页返回后系统栏可能被拉回，窗口重新获焦时再藏一次
-            decorView.getViewTreeObserver().addOnWindowFocusChangeListener(hasFocus -> {
+            // 弹窗/权限页返回后系统栏可能被拉回，窗口重新获焦时处理导航栏显隐
+            ViewTreeObserver.OnWindowFocusChangeListener listener = hasFocus -> {
                 if (hasFocus && !activity.isFinishing()) {
-                    hideSystemNavigationBar(activity);
+                    updateSystemNavigationBarVisibility(activity);
                 }
-            });
+            };
+            decorView.setTag(R.id.window_focus_listener, listener);
+            decorView.getViewTreeObserver().addOnWindowFocusChangeListener(listener);
         }
     }
 
     @Override
     public void onActivityResumed(Activity activity) {
-        //Timber.i(activity + " - onActivityResumed");
-        //LogUtils.d(activity.getLocalClassName()+"-onActivityResumed");
-        hideSystemNavigationBar(activity);
+    }
+
+    public static int getStatusBarHeight(Context context) {
+        if (context == null) return 0;
+        int statusBarHeight = 0;
+        int resourceId = context.getResources().getIdentifier("status_bar_height", "dimen", "android");
+        if (resourceId > 0) {
+            statusBarHeight = context.getResources().getDimensionPixelSize(resourceId);
+        }
+        return statusBarHeight;
     }
 
     /**
-     * 仪器场景：全局隐藏系统导航栏（返回/主页/多任务），避免与 App 底部栏重合。
-     * 粘性模式：从边缘滑出可短暂出现，松手后自动再藏。
-     * 永久禁用三键需设备管理员/厂商定制，普通 App 做不到。
+     * 根据 Activity 类型决定是否隐藏系统导航栏：
+     * HomeActivity 保持显示导航栏方便用户按返回键退出或切换界面；
+     * 其他 Activity 保持全局隐藏（返回/主页/多任务）。
      */
-    private void hideSystemNavigationBar(Activity activity) {
+    private void updateSystemNavigationBarVisibility(Activity activity) {
         Window window = activity.getWindow();
-        View decorView = window.getDecorView();
         WindowInsetsControllerCompat controller =
-                WindowCompat.getInsetsController(window, decorView);
-        if (controller != null) {
+                WindowCompat.getInsetsController(window, window.getDecorView());
+        if (activity instanceof HomeActivity) {
+            controller.show(WindowInsetsCompat.Type.navigationBars());
+        } else {
             controller.setSystemBarsBehavior(
                     WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
             controller.hide(WindowInsetsCompat.Type.navigationBars());
-            return;
         }
-        // 极低概率兜底（InsetsController 不可用时）
-        //noinspection deprecation
-        decorView.setSystemUiVisibility(
-                View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                        | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                        | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                        | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
     }
 
     @Override
@@ -155,10 +162,14 @@ public class ActivityLifecycleCallbacksImpl implements Application.ActivityLifec
 
     @Override
     public void onActivityDestroyed(Activity activity) {
-        //Timber.i(activity + " - onActivityDestroyed");
-        //横竖屏切换或配置改变时, Activity 会被重新创建实例, 但 Bundle 中的基础数据会被保存下来,移除该数据是为了保证重新创建的实例可以正常工作
-        //activity.getIntent().removeExtra("isInitToolbar");
-        //LogUtils.d(activity.getLocalClassName()+"-onActivityDestroyed");
+        View decorView = activity.getWindow().peekDecorView();
+        if (decorView == null) return;
+        ViewTreeObserver.OnWindowFocusChangeListener listener =
+                (ViewTreeObserver.OnWindowFocusChangeListener) decorView.getTag(R.id.window_focus_listener);
+        if (listener != null) {
+            decorView.getViewTreeObserver().removeOnWindowFocusChangeListener(listener);
+            decorView.setTag(R.id.window_focus_listener, null);
+        }
     }
 
 }

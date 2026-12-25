@@ -26,6 +26,7 @@
                 android:layout_marginStart="16dp"
                 android:layout_weight="1"
                 android:gravity="center"
+                android:id="@+id/label_food_safety"
                 android:text="@string/conventional_food_safety"
                 android:textColor="@color/black"
                 android:textSize="20sp"
@@ -108,6 +109,7 @@
                         android:layout_marginTop="12dp"
                         android:layout_weight="1"
                         android:gravity="center_horizontal"
+                        android:id="@+id/label_start_test"
                         android:text="@string/start_test"
                         android:textColor="@color/white"
                         android:textSize="16sp" />
@@ -183,6 +185,7 @@
                         android:layout_marginTop="12dp"
                         android:layout_weight="1"
                         android:gravity="center_horizontal"
+                        android:id="@+id/label_jtj"
                         android:text="@string/JTJ_TestMoudle_P"
                         android:textColor="@color/white"
                         android:textSize="16sp" />
@@ -210,6 +213,7 @@
                 android:layout_marginStart="16dp"
                 android:layout_weight="1"
                 android:gravity="center"
+                android:id="@+id/label_halal_title"
                 android:text="@string/halal_verification"
                 android:textColor="@color/black"
                 android:textSize="20sp"
@@ -267,6 +271,7 @@
                         android:layout_marginTop="12dp"
                         android:layout_weight="1"
                         android:gravity="center_horizontal"
+                        android:id="@+id/label_halal_test"
                         android:text="@string/halal_verification"
                         android:textColor="@color/white"
                         android:textSize="16sp" />
@@ -316,6 +321,7 @@
                         android:layout_marginTop="12dp"
                         android:layout_weight="1"
                         android:gravity="center_horizontal"
+                        android:id="@+id/label_pork_alcohol"
                         android:text="@string/pork_alcohol"
                         android:textColor="@color/white"
                         android:textSize="16sp" />

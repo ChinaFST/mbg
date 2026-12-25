@@ -5,7 +5,7 @@
     android:layout_height="match_parent"
     android:orientation="vertical">
 
-    <include layout="@layout/include_title_samplemessage" />
+    <include layout="@layout/include_title_seach" />
 
     <LinearLayout
         android:id="@+id/group"

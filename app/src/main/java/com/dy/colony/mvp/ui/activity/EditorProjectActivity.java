@@ -24,11 +24,6 @@ import com.dy.colony.R;
 import com.dy.colony.app.utils.DataUtils;
 import com.dy.colony.app.utils.JxlUtils;
 import com.dy.colony.di.component.DaggerEditorProjectComponent;
-import com.dy.colony.greendao.DBHelper;
-import com.dy.colony.greendao.beans.FGGDTestItem;
-import com.dy.colony.greendao.beans.JTJTestItem;
-import com.dy.colony.greendao.daos.FGGDTestItemDao;
-import com.dy.colony.greendao.daos.JTJTestItemDao;
 import com.dy.colony.mvp.contract.EditorProjectContract;
 import com.dy.colony.mvp.model.entity.UpdateFileMessage;
 import com.dy.colony.mvp.model.entity.base.BaseProjectMessage;
@@ -38,9 +33,7 @@ import com.google.android.material.appbar.AppBarLayout;
 import com.jess.arms.base.BaseActivity;
 import com.jess.arms.di.component.AppComponent;
 import com.jess.arms.utils.ArmsUtils;
-import com.miguelcatalan.materialsearchview.MaterialSearchView;
-
-import org.greenrobot.greendao.query.QueryBuilder;
+import com.dy.colony.mvp.ui.widget.SearchBarController;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -71,16 +64,13 @@ public class EditorProjectActivity extends BaseActivity<EditorProjectPresenter> 
     List<BaseProjectMessage> mData = new ArrayList<>();
 
     AlertDialog mSportDialog;
-    @BindView(R.id.search_view)
-    MaterialSearchView mSearchView;
+    private SearchBarController search;
     @BindView(R.id.toolbar_container)
     FrameLayout mToolbarContainer;
 
 
     private String mFrom;
     EdtorProjectMessageAdapter mAdapter;
-    private boolean isSeaching;
-    private String keyWord;
 
     @Override
     public void setupActivityComponent(@NonNull AppComponent appComponent) {
@@ -113,77 +103,20 @@ public class EditorProjectActivity extends BaseActivity<EditorProjectPresenter> 
         mAdapter = new EdtorProjectMessageAdapter(R.layout.project_item_layout, mData, getActivity());
         mAdapter.setEmptyView(R.layout.emptyview, (ViewGroup) mRecyclerView.getParent());
         mRecyclerView.setAdapter(mAdapter);
-        loadData();
-        initSearcchView();
+        mRecyclerView.setItemAnimator(null);
+        setTitle("fggd".equals(mFrom) ? R.string.moudleproject_fggd : R.string.moudleproject_jtj);
+        search = new SearchBarController(mToolbar, mToolbarTitle, mToolbarBack, savedInstanceState,
+                keyword -> mPresenter.loadProjects(mFrom, keyword));
+        search.bindBack(this);
+        RefreshList();
     }
 
-    private void initSearcchView() {
-        mSearchView.setOnQueryTextListener(new MaterialSearchView.OnQueryTextListener() {
-            @Override
-            public boolean onQueryTextSubmit(String query) {
-                loadData(query);
-                isSeaching = true;
-                keyWord = query;
-                mToolbarTitle.setText(String.format(getString(R.string.seachresult), keyWord));
-                return false;
-            }
-
-            @Override
-            public boolean onQueryTextChange(String newText) {
-                //Do some magic
-                LogUtils.d(newText);
-                return false;
-            }
-        });
-
-        mSearchView.setOnSearchViewListener(new MaterialSearchView.SearchViewListener() {
-            @Override
-            public void onSearchViewShown() {
-                LogUtils.d("onSearchViewShown");
-                mSearchView.setQuery(keyWord, false);
-            }
-
-            @Override
-            public void onSearchViewClosed() {
-                //Do some magic
-                LogUtils.d("onSearchViewClosed");
-            }
-        });
-
-    }
-
-    private void loadData(String... key) {
+    @Override
+    public void showProjects(List<? extends BaseProjectMessage> projects) {
         mData.clear();
-        if ("fggd".equals(mFrom)) {
-            mToolbarTitle.setText(getString(R.string.moudleproject_fggd));
-            FGGDTestItemDao dao = DBHelper.getFGGDTestItemDao(getActivity());
-            if (key.length > 0) {
-                mData.addAll(dao.queryBuilder().where(FGGDTestItemDao.Properties.Project_name.like("%" + key[0] + "%")).list());
-            } else {
-                mData.addAll(dao.loadAll());
-            }
-
-        } else if ("jtj".equals(mFrom)) {
-            mToolbarTitle.setText(getString(R.string.moudleproject_jtj));
-            //查看当前的胶体金模块是扫描还是摄像头，然后再去加载相应的检测项目
-            checkLinkModelType(key);
-        }
+        mData.addAll(projects);
         mAdapter.notifyDataSetChanged();
     }
-
-
-    private void checkLinkModelType(String... keyword) {
-        List<JTJTestItem> jtjTestItems = null;
-        QueryBuilder<JTJTestItem> builder = DBHelper.getJTJTestItemDao(getActivity()).queryBuilder();
-        if (keyword.length > 0) {
-            builder = builder.where(JTJTestItemDao.Properties.ProjectName.like("%" + keyword[0] + "%"));
-        }
-        jtjTestItems = builder.where(JTJTestItemDao.Properties.Item_type.eq("2")).list();
-
-        mData.addAll(jtjTestItems);
-
-    }
-
 
     private void initRecyclerView() {
         ArmsUtils.configRecyclerView(mRecyclerView, mLayoutManager);
@@ -250,36 +183,19 @@ public class EditorProjectActivity extends BaseActivity<EditorProjectPresenter> 
 
     @Override
     public void RefreshList() {
-        LogUtils.d(mFrom);
-        if ("fggd".equals(mFrom)) {
-            mData.clear();
-            List<FGGDTestItem> items = DBHelper.getFGGDTestItemDao(getActivity()).loadAll();
-            mData.addAll(items);
-        } else if (mFrom.contains("jtj")) {
-            mData.clear();
-            QueryBuilder<JTJTestItem> builder = DBHelper.getJTJTestItemDao(getActivity()).queryBuilder();
-            List<JTJTestItem> jtjTestItems = builder.where(JTJTestItemDao.Properties.Item_type.eq("4")).list();
-            LogUtils.d(jtjTestItems);
-            mData.addAll(jtjTestItems);
-        }
-        mAdapter.notifyDataSetChanged();
+        mPresenter.loadProjects(mFrom, search.commitKeyword());
     }
 
+    @Override
+    protected void onSaveInstanceState(@NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+        search.saveState(outState);
+    }
 
     @Override
-    public void onBackPressed() {
-        if (isSeaching) {
-            isSeaching = false;
-            keyWord = "";
-            loadData();
-        } else {
-            if (mSearchView.isSearchOpen()) {
-                mSearchView.closeSearch();
-            } else {
-                super.onBackPressed();
-            }
-        }
-
+    protected void onDestroy() {
+        search.release();
+        super.onDestroy();
     }
 
 
@@ -288,7 +204,7 @@ public class EditorProjectActivity extends BaseActivity<EditorProjectPresenter> 
         MenuInflater menuInflater = getMenuInflater();
         menuInflater.inflate(R.menu.editor_project_toobar_menu, menu);
         MenuItem item = menu.findItem(R.id.menu_seach);
-        mSearchView.setMenuItem(item);
+        search.bind(item);
         return true;
     }
 
